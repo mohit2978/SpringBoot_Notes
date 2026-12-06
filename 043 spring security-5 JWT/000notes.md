@@ -1,53 +1,61 @@
+# Spring Boot Security, Part 5: JWT Authentication
 
-## Why jwt disbales CSRF
+> All diagrams are in [svgs/](svgs/). Most are **animated**: a coloured dot moves along the arrows (blue = request, green = response, orange = redirect/side effect, red = error), the active box lights up, and the yellow bar at the bottom explains each step.
+>
+> All code that was previously in screenshots is now written out as text.
 
-CSRF protection defends against one specific attack, and a JWT sent in the `Authorization` header doesn't have that weakness. That's why people turn it off.
+## Table of contents
 
-**How CSRF works:** With session-based auth, the browser **automatically attaches the session cookie** to every request to your domain. If you're logged in to `yourbank.com` and visit `evil.com`, a hidden form on that page can post to `yourbank.com/transfer`. The browser sends your cookie along, and the server thinks it's you. A CSRF token stops this because `evil.com` can't read or guess the token.
+**Part A: JWT basics**
+1. [What a JWT is](#1-what-a-jwt-is)
+2. [Structure](#2-structure)
+3. [Can someone change the payload? Why forgery fails](#3-can-someone-change-the-payload-why-forgery-fails)
+4. [Authentication flow, signing algorithms, access and refresh tokens](#4-authentication-flow-signing-algorithms-access-and-refresh-tokens)
+5. [Advantages, drawbacks, best practices, JWT vs sessions](#5-advantages-drawbacks-best-practices-jwt-vs-sessions)
+6. [Why JWT disables CSRF](#6-why-jwt-disables-csrf)
 
-**Why JWT is different:** In a typical setup, the frontend stores the JWT (in memory or localStorage) and adds it manually:
+**Part B: implementing JWT inside the Spring Security framework (4 steps)**
 
-```
-Authorization: Bearer <token>
-```
+7. [The 4 steps we will follow](#7-the-4-steps-we-will-follow)
+8. [Step 1: User creation (dynamically)](#8-step-1-user-creation-dynamically)
+9. [Step 2: Token generation, the theory](#9-step-2-token-generation-the-theory)
+10. [Step 2: Token generation, the code](#10-step-2-token-generation-the-code)
+11. [Step 3: Token validation](#11-step-3-token-validation)
+12. [Step 4: Refresh token](#12-step-4-refresh-token)
+13. [Authorization](#13-authorization)
+14. [Review: what to improve in the Part B code](#14-review-what-to-improve-in-the-part-b-code)
 
-The browser never attaches this header on its own. A forged request from `evil.com` won't include it, so the request is unauthenticated and gets rejected. The attack has nothing to exploit, and a CSRF token adds no protection.
+**Part C: a production-style setup (controller based, DB refresh tokens)**
 
-In Spring Security, you'd typically do:
+15. [The design](#15-the-design)
+16. [The code](#16-the-code)
+17. [The complete flow](#17-the-complete-flow)
+18. [Improvements for a real project](#18-improvements-for-a-real-project)
 
-```java
-http
-    .csrf(csrf -> csrf.disable())
-    .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-    ...
-```
+**Part D: logout and revocation**
 
-**Important caveat:** This only holds if the JWT is sent via the header. If you store the JWT in a **cookie** and the server reads it from there, the browser attaches it automatically, so CSRF is a risk again. Keep CSRF protection on in that case (or use `SameSite` cookies plus a CSRF token).
+19. [A JWT stays valid until exp: options 1-4](#19-a-jwt-stays-valid-until-exp-options-1-4)
+20. [20 logins = 20 JWTs: is that a problem?](#20-20-logins--20-jwts-is-that-a-problem)
+21. [Interview questions](#21-interview-questions)
 
-**Trade-off:** Storing JWTs in localStorage avoids CSRF but exposes them to **XSS**, since any injected script can read them. HttpOnly cookies protect against XSS but bring CSRF back. Which one you pick depends on which risk you handle better.
+---
 
-**Summary:**
-- Header-based JWT, stateless: CSRF can be disabled safely.
-- Cookie-based JWT or session: keep CSRF enabled.
+# Part A: JWT basics
 
+## 1. What a JWT is
 
+A JWT (JSON Web Token) is a compact, URL-safe string that carries **claims** (data about a user or session) and is **digitally signed**, so the server can verify it hasn't been tampered with. It lets a server authenticate requests **without storing session state**.
 
-# JWT (JSON Web Token)
+## 2. Structure
 
-## What it is
+![svg](<svgs/02-jwt-structure.svg>)
 
-A JWT is a compact, URL-safe string that carries **claims** (data about a user or session) and is **digitally signed**, so the server can verify it hasn't been tampered with. It lets a server authenticate requests **without storing session state**.
+A JWT has three parts separated by dots, each **Base64URL-encoded**:
 
-## Structure
-
-A JWT has three parts separated by dots:
-
-```
+```text
 xxxxx.yyyyy.zzzzz
 Header.Payload.Signature
 ```
-
-Each part is Base64URL-encoded.
 
 **1. Header** says which algorithm signs the token:
 ```json
@@ -64,32 +72,85 @@ Each part is Base64URL-encoded.
   "exp": 1731148600
 }
 ```
+
 Common registered claims:
-- `sub`: subject (usually the user ID)
-- `iat`: issued at
-- `exp`: expiry time
-- `iss`: issuer
-- `aud`: intended audience
+
+| Claim | Meaning |
+|---|---|
+| `sub` | subject (usually the username or user ID) |
+| `iat` | issued at |
+| `exp` | expiry time |
+| `iss` | issuer |
+| `aud` | intended audience |
+| `jti` | unique token ID (used for denylists, Part D) |
 
 **3. Signature** is computed as:
-```
+```text
 HMACSHA256(base64(header) + "." + base64(payload), secretKey)
 ```
 If anyone changes the header or payload, the signature no longer matches and the token is rejected.
 
-**Key point:** The payload is **encoded, not encrypted**. Anyone can decode and read it. Never put passwords or sensitive data in it.
+**A real token from our app** (`POST /generate-token` response in section 10), decoded:
 
-## Authentication flow
+```text
+eyJhbGciOiJIUzI1NiJ9
+.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc2NzA1NCwiZXhwIjoxNzQzNzY3OTU0fQ
+.WzAYgpAW6UNTL4nJ6GhFrWPwI1cjK3aUA8xWHRyKNdk
 
+header  = {"alg":"HS256"}
+payload = {"sub":"sj","iat":1743767054,"exp":1743767954}
+          iat = 2025-04-04 11:44:14 UTC, exp = 11:59:14 UTC → 15 minutes
+```
+
+**Key point:** the payload is **encoded, not encrypted**. Anyone can decode and read it (try jwt.io). Never put passwords or sensitive data in it.
+
+## 3. Can someone change the payload? Why forgery fails
+
+![svg](<svgs/03-why-tampering-fails.svg>)
+
+Someone can edit the payload, but the token is then rejected, because you can't produce a valid signature without the server's secret key.
+
+**Why it fails.** The signature isn't just a checksum. It's computed with a **secret key** that only the server knows:
+
+```text
+signature = HMACSHA256(base64(header) + "." + base64(payload), SECRET_KEY)
+```
+
+If you change the payload (say `"role": "USER"` to `"role": "ADMIN"`) and also replace the signature, you have two options, and both fail:
+
+1. **Recompute it yourself.** You'd need `SECRET_KEY`. Without it, any signature you generate is just a guess.
+2. **Make one up.** When the server receives the token, it recomputes the signature from the header and payload using its real secret. The result won't match yours, so it returns `401 Unauthorized` (in jjwt, a `SignatureException`).
+
+**Example.** The server issued this token:
+```text
+header.{"role":"USER"}.signature_A
+```
+You change it to:
+```text
+header.{"role":"ADMIN"}.signature_B   (signature_B is your fake)
+```
+The server computes the correct signature for `{"role":"ADMIN"}`, gets `signature_C`, sees that `signature_B ≠ signature_C`, and rejects the token.
+
+**When forgery does become possible.** The mechanism is sound, but implementation mistakes can break it:
+- **Weak or guessable secret** (like `"secret"` or `"password123"`). Attackers can brute-force it offline from a single token, then forge any token they like. Use a long random secret (256+ bits).
+- **`alg: none` attack.** If the library accepts unsigned tokens, an attacker sets the header to `"alg": "none"` and drops the signature. Modern libraries reject this by default, but always pin the expected algorithm.
+- **Algorithm confusion (RS256 → HS256).** With asymmetric keys, an attacker may sign a token using the *public key* as an HMAC secret, and a badly configured server accepts it. Enforce the expected algorithm server-side.
+- **Leaked secret key.** Anyone who has it can mint valid tokens.
+
+**Takeaway:** JWT security rests on one thing: **the secret (or private key) stays secret**. Anyone can read and edit the payload, but without the key they can't produce a signature the server will accept.
+
+## 4. Authentication flow, signing algorithms, access and refresh tokens
+
+**Authentication flow:**
 1. The client sends credentials (`POST /login`).
 2. The server validates them and creates a JWT signed with its secret or private key.
 3. The server returns the token.
 4. The client stores it and sends it with each request: `Authorization: Bearer <token>`.
 5. The server verifies the signature and `exp`, reads the claims, and processes the request.
 
-No database or session lookup is needed. That's what makes JWT **stateless** and a good fit for scaling across multiple servers or microservices.
+No session lookup is needed. That's what makes JWT **stateless** and a good fit for scaling across multiple servers or microservices.
 
-## Signing algorithms
+**Signing algorithms:**
 
 | Type | Algorithm | How it works |
 |---|---|---|
@@ -98,13 +159,13 @@ No database or session lookup is needed. That's what makes JWT **stateless** and
 
 Asymmetric is better when many services must verify tokens but only one (the auth server) should issue them.
 
-## Access and refresh tokens
+**Access and refresh tokens:** JWTs usually can't be revoked before they expire, so the common pattern is:
+- **Access token:** short-lived (5-15 min), sent on every request.
+- **Refresh token:** long-lived (days), used only to get new access tokens. It is often stored server-side so it can be revoked.
 
-JWTs usually can't be revoked before they expire, so the common pattern is:
-- **Access token**: short-lived (5-15 min), sent on every request.
-- **Refresh token**: long-lived (days), used only to get new access tokens. It is often stored server-side so it can be revoked.
+![svg](<svgs/12-access-vs-refresh-lifetime.svg>)
 
-## Spring Boot example (jjwt)
+**Spring Boot example (jjwt 0.12):**
 
 ```java
 // Generate
@@ -127,97 +188,95 @@ String username = claims.getSubject();
 
 In Spring Security, you typically write a `OncePerRequestFilter` that extracts the token from the header, validates it, and sets the `Authentication` in the `SecurityContext`.
 
-## Advantages
+## 5. Advantages, drawbacks, best practices, JWT vs sessions
 
-- Stateless and scalable
-- Self-contained, so no DB hit per request
-- Works well across services and domains
-- Works with mobile and SPA clients
+**Advantages**
+- Stateless and scalable.
+- Self-contained, so there's no DB hit per request to look up a session.
+- Works well across services and domains.
+- Works with mobile and SPA clients.
 
-## Drawbacks and pitfalls
-
-- **Hard to revoke.** A stolen token is valid until it expires. Mitigate with short expiry, a denylist, or refresh-token rotation.
-- **Larger than session IDs**, since it is sent on every request.
+**Drawbacks and pitfalls**
+- **Hard to revoke.** A stolen token is valid until it expires. Mitigate with short expiry, a denylist, or refresh-token rotation (Part D).
+- **Larger than session IDs**, and it is sent on every request.
 - **Payload is readable**, so don't store secrets in it.
 - **Storage dilemma.** localStorage is exposed to XSS. Cookies need CSRF protection. HttpOnly cookies with `SameSite` are often the safer choice.
 - **Stale data.** If a user's role changes, the old token still carries the old role until it expires.
 
-## Security best practices
-
+**Security best practices**
 - Always use HTTPS.
 - Use strong secrets (256+ bits for HS256).
 - Always check `exp`, and `iss`/`aud` where relevant.
-- Pin the expected algorithm. Reject `alg: none` and algorithm-confusion attacks (this is a classic JWT vulnerability).
+- Pin the expected algorithm. Reject `alg: none` and algorithm-confusion attacks (a classic JWT vulnerability).
 - Keep access tokens short-lived.
 - Don't put sensitive data in the payload.
 
-## JWT vs sessions
+**JWT vs sessions**
 
 | | Session | JWT |
 |---|---|---|
 | State | Server-side | Client-side (stateless) |
 | Revocation | Easy | Hard |
-| Scaling | Needs shared store | Easy |
+| Scaling | Needs a shared store | Easy |
 | Size | Small ID | Larger token |
 
+## 6. Why JWT disables CSRF
+
+![svg](<svgs/04-why-jwt-disables-csrf.svg>)
+
+CSRF protection defends against one specific attack, and a JWT sent in the `Authorization` header doesn't have that weakness. That's why people turn it off.
+
+**How CSRF works:** with session-based auth, the browser **automatically attaches the session cookie** to every request to your domain. If you're logged in to `yourbank.com` and visit `evil.com`, a hidden form on that page can post to `yourbank.com/transfer`. The browser sends your cookie along, and the server thinks it's you. A CSRF token stops this because `evil.com` can't read or guess the token.
+
+**Why JWT is different:** in a typical setup, the frontend stores the JWT (in memory or localStorage) and adds it manually:
+
+```text
+Authorization: Bearer <token>
+```
+
+The browser never attaches this header on its own. A forged request from `evil.com` won't include it, so the request is unauthenticated and gets rejected. The attack has nothing to exploit, and a CSRF token adds no protection.
+
+In Spring Security, you'd typically do:
+
+```java
+http
+    .csrf(csrf -> csrf.disable())
+    .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+    ...
+```
+
+**Important caveat:** this only holds if the JWT is sent via the header. If you store the JWT in a **cookie** and the server reads it from there, the browser attaches it automatically, so CSRF is a risk again. Keep CSRF protection on in that case (or use `SameSite` cookies plus a CSRF token). This applies to the refresh-token cookie in section 12.
+
+**Trade-off:** storing JWTs in localStorage avoids CSRF but exposes them to **XSS**, since any injected script can read them. HttpOnly cookies protect against XSS but bring CSRF back. Which one you pick depends on which risk you handle better.
+
+**Summary:**
+- Header-based JWT, stateless: CSRF can be disabled safely.
+- Cookie-based JWT or session: keep CSRF enabled.
 
 ---
 
-Then the token is still rejected, because you can't produce a valid signature without the server's secret key.
+# Part B: implementing JWT inside the Spring Security framework (4 steps)
 
-## Why it fails
+## 7. The 4 steps we will follow
 
-The signature isn't just a checksum. It's computed with a **secret key** that only the server knows:
+![svg](<svgs/01-four-steps-overview.svg>)
 
-```
-signature = HMACSHA256(base64(header) + "." + base64(payload), SECRET_KEY)
-```
+| Step | API | What happens |
+|---|---|---|
+| 1. User Creation | `/api/user-register` | We create the user (with username, password and role) |
+| 2. Token Generation | `/generate-token` | The user passes username and password. If the details match, we generate a JWT and return it |
+| 3. Token Validation | any protected API | When the user tries to access any resource, they pass back the JWT. We validate it; if it's valid, we authenticate the user and let them access the resource |
+| 4. Refresh Token | `/refresh-token` | We provide a way for the user to refresh their JWT |
 
-If you change the payload (say `"role": "USER"` to `"role": "ADMIN"`) and also replace the signature, you have two options, and both fail:
-
-1. **Recompute it yourself.** You'd need `SECRET_KEY`. Without it, any signature you generate is just a guess.
-2. **Make one up.** When the server receives the token, it recomputes the signature from the header and payload using its real secret. The result won't match yours, so it returns `401 Unauthorized` (in jjwt, a `SignatureException`).
-
-## Example
-
-Original token, issued by the server:
-```
-header.{"role":"USER"}.signature_A
-```
-
-You change it to:
-```
-header.{"role":"ADMIN"}.signature_B   (signature_B is your fake)
-```
-
-The server computes the correct signature for `{"role":"ADMIN"}`, gets `signature_C`, sees that `signature_B ≠ signature_C`, and rejects the token.
-
-## When forgery does become possible
-
-The mechanism is sound, but implementation mistakes can break it:
-
-- **Weak or guessable secret** (like `"secret"` or `"password123"`). Attackers can brute-force it offline from a single token, then forge any token they like. Use a long random secret (256+ bits).
-- **`alg: none` attack.** If the library accepts unsigned tokens, an attacker sets the header to `"alg": "none"` and drops the signature. Modern libraries reject this by default, but always pin the expected algorithm.
-- **Algorithm confusion (RS256 → HS256).** With asymmetric keys, an attacker may sign a token using the *public key* as an HMAC secret, and a badly configured server accepts it. Again, enforce the expected algorithm server-side.
-- **Leaked secret key.** Anyone who has it can mint valid tokens.
-
-## Takeaway
-
-JWT security rests on one thing: **the secret (or private key) stays secret**. Anyone can read and edit the payload, but without the key they can't produce a signature the server will accept.
-
+We provide a refresh token, then we validate the refresh token, and after validating it we generate a new access token.
 
 ---
 
-![alt text](image-1.png)
+## 8. Step 1: User creation (dynamically)
 
-We provide refresh token and then we validate refresh token and then after validating we generate new access token!!
+*(A very important part; we have already seen how user creation is done in Part 2.)*
 
-# Step1:User Creation(dynamically) (Very important part)
-
-We have already seen how User Creation is done!!
-
-
-## 1. UserRegisterEntity (the user table)
+### 8.1 UserRegisterEntity (the user table)
 
 ```java
 @Entity
@@ -261,9 +320,9 @@ public class UserRegisterEntity implements UserDetails {
 - `implements UserDetails` is what matters for security. `UserDetails` is the interface Spring Security uses to represent a user, so your entity is both a DB row and a Spring Security user.
   - `getUsername()` and `getPassword()` tell Spring the login name and the stored (hashed) password.
   - `getAuthorities()` turns your `role` string into a `GrantedAuthority`, which Spring uses for permission checks like `hasRole(...)`.
-  - The other `UserDetails` methods (`isEnabled()`, `isAccountNonLocked()`, etc.) have default implementations that return `true`, so you don't have to write them.
+  - The other `UserDetails` methods (`isEnabled()`, `isAccountNonLocked()`, etc.) have default implementations that return `true` (Spring Security 6.3+), so you don't have to write them.
 
-## 2. UserRegisterEntityRepository (DB access)
+### 8.2 UserRegisterEntityRepository (DB access)
 
 ```java
 @Repository
@@ -277,7 +336,7 @@ public interface UserRegisterEntityRepository extends JpaRepository<UserRegister
 - `findByUsername` is a **derived query**. Spring reads the method name and generates `SELECT * FROM user_register WHERE username = ?` for you.
 - It returns `Optional` because the user may not exist.
 
-## 3. UserRegisterEntityService (loads users for Spring Security)
+### 8.3 UserRegisterEntityService (loads users for Spring Security)
 
 ```java
 @Service
@@ -302,7 +361,7 @@ public class UserRegisterEntityService implements UserDetailsService {
 - `loadUserByUsername` fetches the user from the DB. If they don't exist, it throws `UsernameNotFoundException`, which Spring treats as a failed login. It can return the entity directly because the entity implements `UserDetails`.
 - `save` stores a new user. (IntelliJ underlines it only because the return value isn't used anywhere. That's a warning, not an error.)
 
-## 4. UserController (the APIs)
+### 8.4 UserController (the APIs)
 
 ```java
 @RestController
@@ -337,13 +396,13 @@ public class UserController {
 ```
 
 - `@RestController` with `@RequestMapping("/api")` means every endpoint here starts with `/api` and returns data (not HTML pages).
-- **`POST /api/user-register`**:
+- **`POST /api/user-register`:**
   1. `@RequestBody` converts the incoming JSON (`username`, `password`, `role`) into a `UserRegisterEntity`.
   2. The plain-text password is replaced with its BCrypt hash, so the real password is never stored.
   3. The user is saved and a success message is returned.
-- **`GET /api/users`**: reads the currently logged-in user from `SecurityContextHolder`, which is where Spring keeps "who is making this request". Right now the `authentication` variable isn't used; the method just returns a fixed string.
+- **`GET /api/users`:** reads the currently logged-in user from `SecurityContextHolder`, which is where Spring keeps "who is making this request". Right now the `authentication` variable isn't used; the method just returns a fixed string.
 
-## 5. SecurityConfig (security rules)
+### 8.5 SecurityConfig (security rules, Step 1 version)
 
 ```java
 @Configuration
@@ -369,79 +428,163 @@ public class SecurityConfig {
 }
 ```
 
-- `passwordEncoder()` registers BCrypt as a bean. That's why the controller can `@Autowired` it. BCrypt adds a random salt, so the same password produces a different hash each time.
+- `passwordEncoder()` registers BCrypt as a bean, which is why the controller can `@Autowired` it. BCrypt adds a random salt, so the same password produces a different hash each time.
 - `securityFilterChain` defines the rules:
   - `/api/user-register` is open to everyone (`permitAll`), because new users have no account yet.
   - Every other URL requires the user to be authenticated.
   - `STATELESS` tells Spring not to create HTTP sessions, so each request must prove who it is on its own. This is the setup you use with JWT.
-  - `csrf.disable()` is safe here for the reason we covered earlier: no session cookies, so there's nothing for CSRF to exploit. (The yellow underline is only IntelliJ warning you that CSRF is off.)
+  - `csrf.disable()` is safe here for the reason in section 6: no session cookies, so there's nothing for CSRF to exploit. (The yellow underline is only IntelliJ warning you that CSRF is off.)
 
-## How it fits together right now
+### 8.6 How it fits together right now
 
 Registration works fully: JSON goes in, the password is hashed, and the user is saved to the `user_register` table.
 
-But **`/api/users` will always return 401/403 at the moment.** It requires authentication, and this config has no way to log in: no `httpBasic()`, no form login, and no JWT filter yet. To make it work, either:
+**Postman: `POST localhost:8080/api/user-register`** (Body → raw → JSON):
+
+```json
+{
+    "username" : "sj",
+    "password" : "123",
+    "role" : "ROLE_USER"
+}
+```
+
+```text
+Response (Body → Raw):
+1  User registered successfully!
+```
+
+**H2 console:**
+
+```sql
+SELECT * FROM USER_REGISTER;
+```
+
+| ID | PASSWORD | ROLE | USERNAME |
+|---|---|---|---|
+| 1 | `$2a$10$uyRFax7bjDk6OwCrLUb4O.i.ICtkK65Sn32wUU0ljxZuRxHvxGP26` | ROLE_USER | sj |
+
+`(1 row, 2 ms)`
+
+But **`/api/users` will always fail at this point**. It requires authentication, and this config has no way to log in: no `httpBasic()`, no form login, and no JWT filter yet. You get 403 rather than 401 because, with no login mechanism configured, Spring uses `Http403ForbiddenEntryPoint`. To make it work, either:
 - add `.httpBasic(Customizer.withDefaults())` to the chain for quick testing with username and password, or
-- add the JWT login endpoint and filter from my previous message.
+- add the JWT token generation and validation from the next steps.
 
-![alt text](image-7.png)
+So far we have seen how users are created dynamically.
 
-![alt text](image-8.png)
+---
 
-Till now we have seen how user is generated dynamically!!
+## 9. Step 2: Token generation, the theory
 
-## Step-2 Token Generation(When we login)
+**2nd: Token Generation**
+- Spring Boot does **not** provide any default implementation for JWT authentication.
+- That's because different applications have different requirements regarding:
+  - **Payload:** some need to put only the username, some need to put an ID, etc.
+  - **Signing algorithm:** some want RSA, some want HMAC, etc.
+  - **Token refreshing strategy:** some might need it, some don't.
 
-For form-based and basic-auth we used to have implemenataion in SpringBoot but for JWT no implementation, so we need to provide it and every engineer implement in his own way!!
+Now the onus is on the engineer to implement the JWT functionality. That's why there is no single solution: different engineers, different ways to implement it. For form-based and basic auth Spring Boot gives us implementations; for JWT we must provide everything ourselves: the filters, the AuthenticationProvider and so on.
 
-![alt text](image-9.png)
+We will try to **stick to the Security framework** to implement the JWT functionality. So we are **not** going to create APIs to generate tokens or refresh tokens in a controller; we will put everything in **filters**. (Part C shows the other common approach, with a controller.)
 
-JWT we need to provide everything AuthenticationProvider ,Filters and everything .
+> **Note:** remember that the **filter creates the Authentication object**. So here we will create the Authentication object in our filter.
+>
+> **Note:** the `AuthenticationManager` gets the Authentication object and delegates to the proper `AuthenticationProvider`. The provider interacts with the DB through `UserDetailsService`.
+>
+> **Note:** when the `AuthenticationManager` gives back the Authentication object to the filter, the filter stores that object in the `SecurityContext`.
 
-We will try to stick to Security Framework only to implement the JWT functionality.So we not going to create any apis to generate token or apis for refresh token in controller!!We will put in filters only .
+### 9.1 Quick recap of the architecture
 
->Note:Remember filter creates Authentication Object. So here we will create Authentication object from filter.
+![svg](<svgs/05-architecture-recap.svg>)
 
->Note:AuthenticationManager gets the AUthentication object and delegate to proper AuthenticationProvider.Provider inteacts with Db through UserDetails Service.
+Request → **Tomcat** (servlet container) → **Filters chain** (Filter1 → **Security Filter Chain** → Filter n) → 8. **DispatcherServlet** (or Servlet 2 … Servlet n) → 9. **Interceptors** → 10. **Controller**. The response goes back the same way. **We just need to enhance the Security Filter Chain part for the JWT implementation.**
 
->Note: when AuthenticationManager gives back Authentication object  to Filter ,Filter stores that Object to SecurityContext.
+### 9.2 Authentication architecture
 
-![alt text](image-10.png)
+![svg](<svgs/06-authentication-architecture.svg>)
 
-![alt text](image-11.png)
+| # | Step |
+|---|---|
+| 1-2 | `SecurityFilter1` (inside the Security Filter Chain, alongside other filters up to Security Filter N) **creates an "Authentication" object** |
+| 3 | It **passes the "Authentication" request** to the `AuthenticationManager` (an «interface»; its **default implementation is `ProviderManager`**) |
+| 4 | The manager **delegates authentication** to an `AuthenticationProvider` («interface»): `DaoAuthenticationProvider` (handles username/password) … Authentication Provider N |
+| | The provider uses `PasswordEncoder` and `UserDetailsService` («interface»), implemented by `InMemoryUserDetailsManager` (manages username/password in memory) and `JdbcUserDetailsManager` (manages username/password in the **DB**) |
+| 5 | The provider **returns** a fully "Authentication" response |
+| 6 | The manager **returns** the fully "Authentication" response to the filter |
+| 7 | The filter **stores** it in `SecurityContextHolder` (a fully "Authentication" object) |
 
-### Very Imp
+The raw password is hashed during registration. During validation, the raw password is first hashed and then compared.
 
-![alt text](image-12.png)
+### 9.3 Very important: notice one behaviour in the above flow
 
-Security filter creates `Authentication` object from UserName,password or token or sessionID!!Each filter creates it own Authentication object like UsrerName Password has different , Basic auth has different and so on!!
+- The security filter creates the "Authentication" object with data coming from the request: username/password, session ID, token, etc. **But it does not know which AuthenticationProvider can handle it.** Each filter creates its own kind of Authentication object (username/password has one type, basic auth has another, and so on). At this point, `authenticated` is still **false**.
+- The `AuthenticationManager` has a **list of AuthenticationProviders**. It calls the **`supports` method** of each `AuthenticationProvider`, passing the "Authentication" object's class, to check whether that provider can handle the request.
 
-Till now `Authentication` is false!!
+![svg](<svgs/07-providermanager-supports-loop.svg>)
 
-Then securityFilter pass this `Authentication` Object to ProviderManager!!
+**`ProviderManager.java` (framework code):**
 
-ProviderManager gives the request which has Authentication Object to one of AuthenticationProvider like DAOAuthenticationProvider and so on by testing each Provider which one can accept the request as ProvideManager has a list of Provider!!
+```java
+@Override
+public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+    Class<? extends Authentication> toTest = authentication.getClass();
+    AuthenticationException lastException = null;
+    AuthenticationException parentException = null;
+    Authentication result = null;
+    Authentication parentResult = null;
+    int currentPosition = 0;
+    int size = this.providers.size();
+    for (AuthenticationProvider provider : getProviders()) {   // iterating over the list of Authentication Providers
+        if (!provider.supports(toTest)) {                      // calls "supports" and checks if this provider
+            continue;                                          // can handle the incoming Authentication request
+        }
+        if (logger.isTraceEnabled()) {
+            logger.trace(LogMessage.format("Authenticating request with %s (%d/%d)",
+                    provider.getClass().getSimpleName(), ++currentPosition, size));
+        }
+        try {
+            result = provider.authenticate(authentication);    // if yes, only then it calls its "authenticate" method
+            if (result != null) {
+                copyDetails(authentication, result);
+                break;
+            }
+        }
+        // ... catch blocks, parent manager fallback, etc.
+```
 
-### ProviderManager.java (framework code)
+**`DaoAuthenticationProvider.java` (framework code), in `AbstractUserDetailsAuthenticationProvider`:**
 
-![alt text](image-13.png)
+```java
+@Override
+public boolean supports(Class<?> authentication) {
+    return (UsernamePasswordAuthenticationToken.class.isAssignableFrom(authentication));
+}
+```
 
-### DaoAuthenticationProvider.java (framework code)
+So: the security filter creates the `Authentication` object from the username/password, token or session ID. It passes this object to `ProviderManager`. `ProviderManager` hands the request to one of the `AuthenticationProvider`s (e.g. `DaoAuthenticationProvider`) by testing each provider in its list to see which one accepts it.
 
-![alt text](image-14.png)
+### 9.4 What we need to do
 
-### What we need to do
-![alt text](image-15.png)
+We just need to enhance this functionality for the JWT implementation:
 
-![alt text](image-16.png)
+1. **Add our custom filter.**
+2. This custom filter **creates an object of a custom Authentication** type (Creates "Custom Authentication" Object).
+3. **Create a new custom AuthenticationProvider**, and update the `AuthenticationManager`'s "AuthenticationProvider" list to add our custom provider. (`ProviderManager`: update `List<AuthenticationProvider>` list. It will iterate over the list and call `supports` to see which provider it needs to invoke.)
+4. Now, when the Authentication Manager gets the custom Authentication object, it checks all the providers to see which can handle it. **Only our custom provider returns true**, so the Authentication Manager passes the request to our provider.
 
+**Let's code the token generation part:**
+- First, we need to add the JWT dependencies.
+- In the token generation part, the user passes username/password in the request, and we have to match it against the stored username and password.
+- This functionality is **similar to `DaoAuthenticationProvider`, so we will reuse that** (no custom provider needed for login).
+- If the username/password matches, we generate the token.
 
+---
 
-![alt text](image-17.png)
+## 10. Step 2: Token generation, the code
 
-### Let us code 
+![svg](<svgs/08-token-generation-flow.svg>)
 
-
+### 10.1 Dependencies
 
 ```xml
 <dependency>
@@ -457,44 +600,74 @@ ProviderManager gives the request which has Authentication Object to one of Auth
 </dependency>
 <dependency>
     <groupId>io.jsonwebtoken</groupId>
-    <artifactId>jjwt-jackson</artifactId><!-- for json processing-->
+    <artifactId>jjwt-jackson</artifactId><!-- for json processing -->
     <version>0.12.6</version>
     <scope>runtime</scope>
 </dependency>
 ```
 
-need jwt dependency to generate token so use jjwt-api (it just provide api), jjwt-impl (implementation of jjwt to sign the key ,get the token)(can use other impl too),jjwt-jackson (payload has Key-value in json so for json processing using it)
+We need a JWT library to generate tokens:
+- `jjwt-api` only provides the API your code calls.
+- `jjwt-impl` is the implementation that signs with the key and builds/parses the token (other implementations exist).
+- `jjwt-jackson` handles JSON, because the payload is key-value JSON.
 
----
-
-Let us create a class first
-
-![alt text](image-21.png)
-
-## Custom Filter 
-
-`OnePerRequestFilter` make sure that in one request any filter should not run twice!!
-
-See here how Filter get apis!! We telling this filter only works for `/generate-token` end-point!!
-
-![alt text](image-19.png)
-
-UserNamePasswordAuthenticationToken we are getting as it is supported by DAOAuthentricationProvider!! 
-
-
-Then we have passed to AuthneticationManager which will deligate to 
-DAOAuthentricationProvider and which checks from DB whether credentials are valid or not !!If matches then it will put true in Isauthneticated()!!
-
-If Authenticated we generating the token!!
-
-This we getting from jjwt-impl all the below Apis of jwt is exposed by that
-
-
-
+### 10.2 LoginRequest (the JSON body of /generate-token)
 
 ```java
+public class LoginRequest {
 
+    private String username;
+    private String password;
 
+    public String getUsername() { return username; }
+
+    public void setUsername(String username) { this.username = username; }
+
+    public String getPassword() { return password; }
+
+    public void setPassword(String password) { this.password = password; }
+}
+```
+
+### 10.3 JWTUtil (as written in the course)
+
+```java
+@Component
+public class JWTUtil {
+
+    private static final String SECRET_KEY = "your-secure-secret-key-min-32bytes";
+    private static final Key key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+
+    // Generate JWT Token
+    public String generateToken(String username, long expiryMinutes) {
+        return Jwts.builder()
+                .setSubject(username)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + expiryMinutes * 60 * 1000)) // in milliseconds
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public String validateAndExtractUsername(String token) {
+        try {
+            return Jwts.parser()              // JwtParserBuilder
+                    .setSigningKey(key)
+                    .build()                  // JwtParser
+                    .parseClaimsJws(token)    // Jws<Claims>
+                    .getBody()                // Claims
+                    .getSubject();
+        } catch (JwtException e) {
+            return null; // Invalid or expired JWT
+        }
+    }
+}
+```
+
+This is where the JWT is created. We use HMAC, so **the same key signs and verifies** the token. The key is hard-coded here only for learning. In production it must come from outside the code (environment variable or vault), and you should use different keys per environment.
+
+> **jjwt 0.12 note:** `setSubject`, `setIssuedAt`, `setExpiration`, `signWith(key, SignatureAlgorithm.HS256)`, `setSigningKey`, `parseClaimsJws` and `getBody` are the **old (0.11) API**. They still compile in 0.12 but are **deprecated**. The modern equivalents are `subject()`, `issuedAt()`, `expiration()`, `signWith(key)`, `verifyWith(key)`, `parseSignedClaims()` and `getPayload()`:
+
+```java
 @Component
 public class JwtUtil {
 
@@ -543,190 +716,711 @@ public class JwtUtil {
 }
 ```
 
-Here JWT is created!!We using HMAC algo , so same key is used in encrption and decryption!!Here we have put key here only , but In prod that should not be case ,we must have key somewhere else also should use different keys!!
+### 10.4 JWTAuthenticationFilter (the custom login filter)
 
+`OncePerRequestFilter` makes sure the filter runs **only once per request** (never twice for the same request, e.g. after a forward).
 
+Note how this filter "gets its API": we tell it to **work only for the `/generate-token` endpoint**.
 
-##### Config
+```java
+public class JWTAuthenticationFilter extends OncePerRequestFilter {
 
-DAOAuthenticationProvider also we need to provide!!So see below for that!
+    private final AuthenticationManager authenticationManager;
+    private final JWTUtil jwtUtil;
 
-![alt text](image-22.png)
+    public JWTAuthenticationFilter(AuthenticationManager authenticationManager, JWTUtil jwtUtil) {
+        this.authenticationManager = authenticationManager;
+        this.jwtUtil = jwtUtil;
+    }
 
-Now see below we creating object of filter as Filter was not annotated with @Bean so we  need to create its object ourself!!
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
 
-Also we need to add AuthenticationManager's List of Provider we provide only DAO one!!
+        if (!request.getServletPath().equals("/generate-token")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
- Here we have created a new list but we can also get the AuthenticationMananger and add out provider to list!!
+        ObjectMapper objectMapper = new ObjectMapper();
+        LoginRequest loginRequest = objectMapper.readValue(request.getInputStream(), LoginRequest.class);
 
+        // I am specifically using this Authentication object,
+        // so that DaoAuthenticationProvider can handle it.
+        UsernamePasswordAuthenticationToken authToken =
+                new UsernamePasswordAuthenticationToken(loginRequest.getUsername(), loginRequest.getPassword());
 
-![alt text](image-23.png)
+        Authentication authResult = authenticationManager.authenticate(authToken);
 
- see here we have `ProviderManager` which is implementation of `AuthenticationManager` and we giving it a list 
+        if (authResult.isAuthenticated()) {
+            String token = jwtUtil.generateToken(authResult.getName(), 15); // 15min
+            response.setHeader("Authorization", "Bearer " + token);
+        }
+    }
+}
+```
 
+- We create a **`UsernamePasswordAuthenticationToken`** because it is supported by `DaoAuthenticationProvider` (its `supports()` returns true for it).
+- We pass it to the `AuthenticationManager`, which delegates to `DaoAuthenticationProvider`. That provider checks in the DB whether the credentials are valid; if they match, the returned object has `isAuthenticated() == true`.
+- If authenticated, we generate the token with JWTUtil (the jjwt API).
+- There is **no `filterChain.doFilter()`** after generating the token: the response goes straight back, so no controller is needed for `/generate-token`.
 
- Another way is get `ProviderManager` created by springboot and update list and add your `AuthenticationProvider`
+### 10.5 SecurityConfig (Step 2 version)
 
-addFilterBefore add our filter to filter we provided before `UserNamePasswordAuthneticationFilter`!!
+We also need to provide the `DaoAuthenticationProvider` ourselves:
 
-![alt text](image-24.png)
+```java
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
 
-![alt text](image-25.png)
+    private JWTUtil jwtUtil;
+    private UserDetailsService userDetailsService;
 
-In response Header we getting JWT token as we have configuered!!
+    @Autowired
+    public SecurityConfig(JWTUtil jwtUtil, UserDetailsService userDetailsService) {
+        this.jwtUtil = jwtUtil;
+        this.userDetailsService = userDetailsService;
+    }
 
-So see we have not put `/generate-token` apu in controller ,It is in Filter part!!
+    @Bean
+    public DaoAuthenticationProvider daoAuthenticationProvider() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder());
+        return provider;
+    }
 
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
 
-## Step-3 Token Validation
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager authenticationManager,
+                                                   JWTUtil jwtUtil) throws Exception {
 
-User try to access any api ,so User first goes to SecurityFilter which validates token and then token is passed to Controller if token is valid! 
+        // Authentication filter responsible for login
+        JWTAuthenticationFilter jwtAuthFilter = new JWTAuthenticationFilter(authenticationManager, jwtUtil);
 
+        http.authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/user-register").permitAll()
+                        .anyRequest().authenticated())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class); // add generate token filter
+        return http.build();
+    }
 
+    @Bean
+    public AuthenticationManager authenticationManager() {
+        return new ProviderManager(Arrays.asList(
+                daoAuthenticationProvider()));
+    }
+}
+```
 
-![alt text](image-26.png)
+- The filter is **not** a `@Component`/`@Bean`, so we create its object ourselves with `new`. (If it were a `@Component`, Spring Boot would also register it as a plain servlet filter outside the security chain, so it would run twice.)
+- We build the `AuthenticationManager` as a **`ProviderManager`** (the implementation of `AuthenticationManager`) and give it a list containing only the Dao provider. The alternative is to take the `ProviderManager` Spring Boot already created and add your `AuthenticationProvider` to its list.
+- `addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)` places our filter **before** `UsernamePasswordAuthenticationFilter` in the chain.
+- `setUserDetailsService(...)` and the no-arg constructor are deprecated in Spring Security 6.3+. The newer form is `new DaoAuthenticationProvider(userDetailsService)`.
 
-`/api/users` is protected API
+### 10.6 Testing token generation
 
-So we need to create filter again!!
-![alt text](image-27.png)
+Register the user (`POST localhost:8080/api/user-register` with `{"username":"sj","password":"123","role":"ROLE_USER"}` → `User registered successfully!`), then:
 
+```text
+POST http://localhost:8080/generate-token
+Body → raw → JSON
+{
+    "username" : "sj",
+    "password" : "123"
+}
 
+Response: 200 OK • 233 ms • 421 B     (Body is empty; look at the Headers (10) tab)
+Authorization:          Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc2NzA1NCwiZXhwIjoxNzQzNzY3OTU0fQ.WzAYgpAW6UNTL4nJ6GhFrWPwI1cjK3aUA8xWHRyKNdk
+X-Content-Type-Options: nosniff
+```
 
-If token is not null then we ceating `JWtAuthenticationToken` which is child of `AbstractAuthenticationToken` which is child of `Authentication`!! And initially we have put `Authenticated` as false!!
-
-Now to authenticate we need a provider that `AuthenticationManager` can delegate `authenticate()` request to.So we created `JwtAuthenicationProvider` as springboot doesnt have anything to understand JWt and added this `provider` as in list to manager in securityConfig.
-
-So now Authentication manager goes to both of the `AuthenticationProvider` 1st to `DAOAuthenticationProvider` and asks do it supports `JwtAuthenticationTokem` object it says no and then to `JwtAuthenicationProvider` and asks do it support and it says yes.
-
-![alt text](image-28.png)
-
-Initially we set up isAuthenticated as false.
-
-After validation of JWT token ,we storing Authentication object in SecurityContext.`filterChain.doFilter()` makes sure SecurityChain goes on and not end!!
-
-Now `DAOAutheticatorProvider` do not understand JWT Authentication so we create another `AuthenticatorProvider`!!
-
-![alt text](image-29.png)
-
-here when we return `UserNamePasswordAuthenticationToken` itinternally set up isAuthhenticated to true
-
-![alt text](image-30.png)
-
-We added `JWTAuthenticationProvider` in List!!
-
-![alt text](image-31.png)
-
-This is where validation is done !and from here we returining userName which we have put in subject!!
-
-And In AuthenticationProvider we are checking if this username is null that means Bad credentials!!
-
-
-and then we returing `Authentication` Object of type `UserNamePasswordAutthenticationToken` which is further passed to controller!!
-
-![alt text](image-32.png)
-
-![alt text](image-35.png)
-
-![alt text](image-33.png)
-
-![alt text](image-34.png)
-
-![alt text](image-36.png)
-
-403 forbidden is given!!
-
-## Step-4 Refresh Token
-
-After 15 min again provide username-password ,so instead increase the time for JWT like 1 day or 2 day , then their might be case where JWT is compromised ,as no way to delete the token,so it is recommended JWT to be short-lived so insted we use `refresh-token`!!
-
-Refresh token is used to get new token without putting credentails again and again so need to add filter here too!!
-
-we want refresh token along with time we get token.
-
-![alt text](image-37.png)
-
-
-![alt text](image-38.png)
-
-![alt text](image-39.png)
-
- we genrating one more token sam way but this refresh token is for 7 days.
-
-We can put refreshToken in ResponseBody so user can store in localStorage. And another way is to put in cookie.
-
-We putting RefreshToken in Cookie !!We put `setHttpOnly(true)` so no JS code can access it!! Also `setSecure(true)` so only Https can access it!! We also put `setPath()` so for only this path ,Cookie is sent else browser will send for all request!!
-
-
-generally browser send cookie for all the request with `setPath()`,we telling browser to send cookie only for this path
+We get the JWT in the **response header**, as configured. Notice that `/generate-token` is **not** an API in any controller; it lives in the filter.
 
 ---
 
-Now we need to write our own refresh token
+## 11. Step 3: Token validation
 
-![alt text](image-40.png)
+**3rd: Token Validation.** Now, when a user tries to access any restricted resource, they need to pass the token in the `Authorization` header (Postman → Authorization → Auth Type **Bearer Token** → paste the token; "The authorization header will be automatically generated when you send the request"):
 
-![alt text](image-41.png)
+```text
+GET localhost:8080/api/users
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc2NjkzMCwiZXhwIjoxNzQzNzY3ODMwfQ.xKCszVZ7jjo-HjCZLrVuWHlaiCed9Q9ytK6aS-tRaVI
+```
 
-Now here we no need to reach controller so we do not do `filterChain.doFilter()` in else part
+`/api/users` is a protected API. The user first goes through the security filters, which validate the token, and only if the token is valid does the request reach the controller. So we create **another filter**.
+
+![svg](<svgs/10-token-validation-flow.svg>)
+
+### 11.1 JwtValidationFilter
+
+```java
+public class JwtValidationFilter extends OncePerRequestFilter {
+
+    private final AuthenticationManager authenticationManager;
+
+    public JwtValidationFilter(AuthenticationManager authenticationManager) {
+        this.authenticationManager = authenticationManager;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+
+        String token = extractJwtFromRequest(request);
+        if (token != null) {
+
+            JwtAuthenticationToken authenticationToken = new JwtAuthenticationToken(token);
+            Authentication authResult = authenticationManager.authenticate(authenticationToken);
+            if (authResult.isAuthenticated()) {
+                SecurityContextHolder.getContext().setAuthentication(authResult);
+            }
+        }
+
+        filterChain.doFilter(request, response);
+    }
+
+    private String extractJwtFromRequest(HttpServletRequest request) {
+        String bearerToken = request.getHeader("Authorization");
+        if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
+            return bearerToken.substring(7);
+        }
+        return null;
+    }
+}
+```
+
+- If the token is not null, we create a **`JwtAuthenticationToken`**. It's a child of `AbstractAuthenticationToken`, which implements `Authentication`. Initially `authenticated` is **false**.
+- After validating the JWT, we store the Authentication object in the `SecurityContext`.
+- `filterChain.doFilter()` makes sure the security chain **continues** rather than ending here (the request still has to reach `AuthorizationFilter` and the controller).
+
+### 11.2 JwtAuthenticationToken (our custom Authentication object)
+
+```java
+public class JwtAuthenticationToken extends AbstractAuthenticationToken {
+
+    private final String token;
+
+    public JwtAuthenticationToken(String token) {
+        super(null);              // authorities: null
+        this.token = token;
+        setAuthenticated(false);
+    }
+
+    public String getToken() { return token; }
+
+    @Override
+    public Object getCredentials() { return token; }
+
+    @Override
+    public Object getPrincipal() { return null; }
+}
+```
+
+### 11.3 JWTAuthenticationProvider (our custom provider)
+
+To authenticate, we need a provider that the `AuthenticationManager` can delegate `authenticate()` to. **`DaoAuthenticationProvider` doesn't understand JWTs**, and Spring Boot has nothing that understands our token, so we create `JWTAuthenticationProvider` and add it to the manager's provider list in `SecurityConfig`.
+
+```java
+public class JWTAuthenticationProvider implements AuthenticationProvider {
+
+    private JWTUtil jwtUtil;
+    private UserDetailsService userDetailsService;
+
+    public JWTAuthenticationProvider(JWTUtil jwtUtil, UserDetailsService userDetailsService) {
+        this.jwtUtil = jwtUtil;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Override
+    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+        String token = ((JwtAuthenticationToken) authentication).getToken();
+
+        String username = jwtUtil.validateAndExtractUsername(token);
+        if (username == null) {
+            throw new BadCredentialsException("Invalid JWT Token");
+        }
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+        return new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities()); // credentials: null
+    }
+
+    @Override
+    public boolean supports(Class<?> authentication) {
+        return JwtAuthenticationToken.class.isAssignableFrom(authentication);
+    }
+}
+```
+
+- The authentication manager now goes through **both** providers. First it asks `DaoAuthenticationProvider` whether it supports `JwtAuthenticationToken`: **no**. Then it asks `JWTAuthenticationProvider`: **yes**.
+- `jwtUtil.validateAndExtractUsername(token)` is where the **validation is done** (signature + expiry). It returns the username we put in the subject.
+- In the provider, if the username is **null**, that means bad credentials.
+- We return an `Authentication` object of type **`UsernamePasswordAuthenticationToken`**. Its 3-argument constructor (with authorities) **internally sets `authenticated = true`**. That object goes into the SecurityContext and is what the controller sees.
+
+### 11.4 SecurityConfig (Step 3 version)
+
+```java
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    private JWTUtil jwtUtil;
+    private UserDetailsService userDetailsService;
+
+    @Autowired
+    public SecurityConfig(JWTUtil jwtUtil, UserDetailsService userDetailsService) {
+        this.jwtUtil = jwtUtil;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public JWTAuthenticationProvider jwtAuthenticationProvider() {
+        return new JWTAuthenticationProvider(jwtUtil, userDetailsService);
+    }
+
+    @Bean
+    public DaoAuthenticationProvider daoAuthenticationProvider() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder());
+        return provider;
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager authenticationManager,
+                                                   JWTUtil jwtUtil) throws Exception {
+
+        // Authentication filter responsible for login
+        JWTAuthenticationFilter jwtAuthFilter = new JWTAuthenticationFilter(authenticationManager, jwtUtil);
+
+        // Validation filter for checking JWT in every request
+        JwtValidationFilter jwtValidationFilter = new JwtValidationFilter(authenticationManager);
+
+        http.authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/user-register").permitAll()
+                        .anyRequest().authenticated())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class) // generate token filter
+                .addFilterAfter(jwtValidationFilter, JWTAuthenticationFilter.class);        // validate token filter
+        return http.build();
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager() {
+        return new ProviderManager(Arrays.asList(
+                daoAuthenticationProvider(),
+                jwtAuthenticationProvider()
+        ));
+    }
+}
+```
+
+We added `JWTAuthenticationProvider` to the list.
+
+### 11.5 Testing token validation
+
+**1. Register** `{"username":"sj","password":"123","role":"ROLE_USER"}` → `User registered successfully!`
+
+**2. Generate a token:**
+
+```text
+POST http://localhost:8080/generate-token   {"username":"sj","password":"123"}
+Response: 200 OK • 244 ms • 444 B, Headers (11):
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc4NjgwOCwiZXhwIjoxNzQzNzg3NzA4fQ.U-w7j5mq6DG34ZtTWWaOveUsWYpFePXtNN3rOSt0VUQ
+```
+
+**3. Call the protected API with that token:**
+
+```text
+GET localhost:8080/api/users
+Authorization → Bearer Token:
+eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc4NjgwOCwiZXhwIjoxNzQzNzg3NzA4fQ.U-w7j5mq6DG34ZtTWWaOveUsWYpFePXtNN3rOSt0VUQ
+
+Response body:
+1  fetched user details successfully
+```
+
+**4. When we try an invalid token** (same token with `-INVALID` appended):
+
+```text
+GET localhost:8080/api/users
+Bearer …U-w7j5mq6DG34ZtTWWaOveUsWYpFePXtNN3rOSt0VUQ-INVALID
+
+Response: 403 Forbidden   (empty body)
+```
+
+**403 Forbidden is returned.** Why 403 and not 401? The signature check fails, so `validateAndExtractUsername` returns null and the provider throws `BadCredentialsException`. The exception escapes our filter (which sits before `ExceptionTranslationFilter`), the container forwards to `/error`, and `/error` is itself protected. With no login mechanism configured, the default entry point is `Http403ForbiddenEntryPoint`, so the client sees 403 with an empty body. See section 14 for how to return a proper 401.
 
 ---
 
-![alt text](image-42.png)
+## 12. Step 4: Refresh token
+
+**4th: Refresh Token**
+- Generally, access tokens are **short-lived**.
+- Once the access token expires, the refresh token (generally **long-lived**) is used to obtain a new access token **without requiring the user to log in again**.
+
+Why not simply make the JWT live 1 or 2 days? Then a compromised JWT stays usable for days, and **there is no way to delete a JWT**. So JWTs should be short-lived, and we use a refresh token instead. The refresh token gets a new token without entering credentials again, so we need a filter for it too.
+
+![svg](<svgs/11-refresh-token-flow.svg>)
+
+### 12.1 Generate the refresh token together with the access token
+
+We want the refresh token to be issued at the same time as the access token. Here is the updated `JWTAuthenticationFilter`:
+
+```java
+public class JWTAuthenticationFilter extends OncePerRequestFilter {
+
+    private final AuthenticationManager authenticationManager;
+    private final JWTUtil jwtUtil;
+
+    public JWTAuthenticationFilter(AuthenticationManager authenticationManager, JWTUtil jwtUtil) {
+        this.authenticationManager = authenticationManager;
+        this.jwtUtil = jwtUtil;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+
+        if (!request.getServletPath().equals("/generate-token")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        ObjectMapper objectMapper = new ObjectMapper();
+        LoginRequest loginRequest = objectMapper.readValue(request.getInputStream(), LoginRequest.class);
+
+        UsernamePasswordAuthenticationToken authToken =
+                new UsernamePasswordAuthenticationToken(loginRequest.getUsername(), loginRequest.getPassword());
+        Authentication authResult = authenticationManager.authenticate(authToken);
+
+        if (authResult.isAuthenticated()) {
+            String token = jwtUtil.generateToken(authResult.getName(), 15); // 15min
+            response.setHeader("Authorization", "Bearer " + token);
+
+            String refreshToken = jwtUtil.generateToken(authResult.getName(), 7 * 24 * 60); // 7day
+            // Set Refresh Token in HttpOnly Cookie
+            // we can also send it in response body but then client has to store it in local storage or in-memory
+            Cookie refreshCookie = new Cookie("refreshToken", refreshToken);
+            refreshCookie.setHttpOnly(true);            // prevent javascript from accessing it
+            refreshCookie.setSecure(true);              // sent only over HTTPS
+            refreshCookie.setPath("/refresh-token");    // Cookie available only for refresh endpoint
+            refreshCookie.setMaxAge(7 * 24 * 60 * 60);  // 7 days expiry
+            response.addCookie(refreshCookie);
+        }
+    }
+}
+```
+
+- We generate one more token the same way, but the refresh token lives **7 days**.
+- We **could** put the refresh token in the response body, so the client stores it in localStorage. The other way is a cookie.
+- We put the refresh token in a **cookie**:
+  - `setHttpOnly(true)`: no JavaScript code can access it (XSS can't steal it).
+  - `setSecure(true)`: only sent over HTTPS.
+  - `setPath("/refresh-token")`: the browser normally sends a cookie with **every** request to the domain. With `setPath()` we tell the browser to send this cookie **only** for that path.
+
+### 12.2 JWTRefreshFilter
+
+Now we write our own refresh token filter:
+
+```java
+public class JWTRefreshFilter extends OncePerRequestFilter {
+
+    private final AuthenticationManager authenticationManager;
+    private final JWTUtil jwtUtil;
+
+    public JWTRefreshFilter(JWTUtil jwtUtil, AuthenticationManager authenticationManager) {
+        this.jwtUtil = jwtUtil;
+        this.authenticationManager = authenticationManager;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+
+        if (!request.getServletPath().equals("/refresh-token")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        String refreshToken = extractJwtFromRequest(request);
+        if (refreshToken == null) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+        JwtAuthenticationToken authenticationToken = new JwtAuthenticationToken(refreshToken);
+        Authentication authResult = authenticationManager.authenticate(authenticationToken);
+        if (authResult.isAuthenticated()) {
+            String newToken = jwtUtil.generateToken(authResult.getName(), 15); // 15min
+            response.setHeader("Authorization", "Bearer " + newToken);
+        }
+    }
+
+    private String extractJwtFromRequest(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        String refreshToken = null;
+        for (Cookie cookie : cookies) {
+            if ("refreshToken".equals(cookie.getName())) {
+                refreshToken = cookie.getValue();
+            }
+        }
+        return refreshToken;
+    }
+}
+```
+
+Here we **don't need to reach a controller**, so we don't call `filterChain.doFilter()` once we've handled `/refresh-token`.
+
+The refresh token is a JWT too, so it is validated by the **same** `JWTAuthenticationProvider`:
+
+```java
+public class JWTAuthenticationProvider implements AuthenticationProvider {
+
+    private JWTUtil jwtUtil;
+    private UserDetailsService userDetailsService;
+
+    public JWTAuthenticationProvider(JWTUtil jwtUtil, UserDetailsService userDetailsService) {
+        this.jwtUtil = jwtUtil;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Override
+    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+        String token = ((JwtAuthenticationToken) authentication).getToken();
+
+        String username = jwtUtil.validateAndExtractUsername(token);
+        if (username == null) {
+            throw new BadCredentialsException("Invalid JWT Token");
+        }
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+        return new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+    }
+
+    @Override
+    public boolean supports(Class<?> authentication) {
+        return JwtAuthenticationToken.class.isAssignableFrom(authentication);
+    }
+}
+```
+
+`JWTUtil` and `JwtAuthenticationToken` are unchanged (sections 10.3 and 11.2).
+
+### 12.3 SecurityConfig (Step 4, final version)
+
+```java
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    private JWTUtil jwtUtil;
+    private UserDetailsService userDetailsService;
+
+    @Autowired
+    public SecurityConfig(JWTUtil jwtUtil, UserDetailsService userDetailsService) {
+        this.jwtUtil = jwtUtil;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public JWTAuthenticationProvider jwtAuthenticationProvider() {
+        return new JWTAuthenticationProvider(jwtUtil, userDetailsService);
+    }
+
+    @Bean
+    public DaoAuthenticationProvider daoAuthenticationProvider() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder());
+        return provider;
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager authenticationManager,
+                                                   JWTUtil jwtUtil) throws Exception {
+
+        // Authentication filter responsible for login
+        JWTAuthenticationFilter jwtAuthFilter = new JWTAuthenticationFilter(authenticationManager, jwtUtil);
+
+        // Validation filter for checking JWT in every request
+        JwtValidationFilter jwtValidationFilter = new JwtValidationFilter(authenticationManager);
+
+        // refresh filter for checking JWT in every request
+        JWTRefreshFilter jwtRefreshFilter = new JWTRefreshFilter(jwtUtil, authenticationManager);
+
+        http.authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/user-register").permitAll()
+                        .anyRequest().authenticated())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class) // generate token filter
+                .addFilterAfter(jwtValidationFilter, JWTAuthenticationFilter.class)         // validate token filter
+                .addFilterAfter(jwtRefreshFilter, JwtValidationFilter.class);               // refresh token filter
+        return http.build();
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager() {
+        return new ProviderManager(Arrays.asList(
+                daoAuthenticationProvider(),
+                jwtAuthenticationProvider()
+        ));
+    }
+}
+```
+
+**The final filter order and which request each filter handles:**
+
+![svg](<svgs/09-custom-filter-order.svg>)
+
+| Request | JWTAuthenticationFilter | JwtValidationFilter | JWTRefreshFilter | AuthorizationFilter → Controller |
+|---|---|---|---|---|
+| `POST /generate-token` | **handles it, writes tokens, stops** | – | – | never reached |
+| `GET /api/users` + Bearer | skips (path) | **validates, sets context** | skips (path) | checks rules → controller |
+| `GET /refresh-token` + cookie | skips (path) | no Bearer header → skips | **issues new access token, stops** | never reached |
+
+That's also why `/generate-token` and `/refresh-token` work **without `permitAll()`**: their filters answer before `AuthorizationFilter` is ever reached.
+
+### 12.4 Testing the refresh token
+
+**1. Register:** `POST localhost:8080/api/user-register` with `{"username":"sj","password":"123","role":"ROLE_USER"}` → `User registered successfully!`
+
+**2. Generate tokens:**
+
+```text
+POST http://localhost:8080/generate-token   {"username":"sj","password":"123"}
+Response: 200 OK • 251 ms • 692 B, Headers (12):
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MDM2NSwiZXhwIjoxNzQzNzkxMjY1fQ.T…
+Set-Cookie:    refreshToken=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MDM2NSwiZXhwIjoxNzQ0Mzk1MTY1fQ.jmBkb-21PK8_lkooIY3AD7bz2bS9llv2w_IRREYhLJQ;
+               Max-Age=604800; Expires=Fri, 11 Apr 2025 18:12:45 GMT; Path=/refresh-token; Secure; HttpOnly
+X-Content-Type-Options: nosniff
+```
+
+Decoded refresh token payload: `{"sub":"sj","iat":1743790365,"exp":1744395165}`, which is exactly 7 days and matches `Expires=Fri, 11 Apr 2025 18:12:45 GMT`.
+
+**3. Call `/refresh-token`:** no Authorization header is needed. The request headers are just the Postman defaults:
+
+```text
+GET localhost:8080/refresh-token
+Headers (7): Postman-Token <calculated when request is sent>, Host <calculated when request is sent>,
+             User-Agent PostmanRuntime/7.43.2, Accept */*, Accept-Encoding gzip, deflate, br, Connection keep-alive
+
+Response: 200 OK • 9 ms • 444 B
+Cookies (2):
+| Name         | Value                                   | Domain    | Path           | Expires            | HttpOnly | Secure |
+| refreshToken | eyJhbGciOiJIUzI1NiJ9.eyJzd…REYhLJQ       | localhost | /refresh-token | Fri, 11 Apr 2025 1… | true     | true   |
+```
+
+Postman (like a browser) automatically sends the stored `refreshToken` cookie because the path matches `/refresh-token`.
+
+**4. In the response header, the new access token is set after the API call succeeds:**
+
+```text
+Headers (11):
+Authorization:          Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MDQ4NCwiZXhwIjoxNzQzNzkxMzg0fQ.uFZT2dYN7twUPj9LIs5ws-eYWdkHNGAP5MT1rOJFVOM
+X-Content-Type-Options: nosniff
+```
+
+New payload: `{"sub":"sj","iat":1743790484,"exp":1743791384}`, a fresh 15-minute token. This is very simple.
 
 ---
 
-![alt text](image-43.png)
+## 13. Authorization
+
+![svg](<svgs/13-authorization-role-check.svg>)
+
+**Authorization:**
+- It works **exactly the same** as with form and basic authentication.
+- `AuthorizationFilter` gets invoked. It matches the ROLE required by the API against the role the user has.
+
+```java
+http.authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/user-register").permitAll()
+                .requestMatchers("/api/users").hasRole("USER")      // API accessed by a specific role only
+                .anyRequest().authenticated())
+        .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .csrf(csrf -> csrf.disable())
+        .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class) // generate token filter
+        .addFilterAfter(jwtValidationFilter, JWTAuthenticationFilter.class)         // validate token filter
+        .addFilterAfter(jwtRefreshFilter, JwtValidationFilter.class);               // refresh token filter
+```
+
+**Test:** register `sj` with `ROLE_ADMIN` this time (`{"username":"sj","password":"123","role":"ROLE_ADMIN"}` → `User registered successfully!`; the app was restarted with an empty in-memory H2, otherwise the unique username would clash). Generate a token:
+
+```text
+POST http://localhost:8080/generate-token   {"username":"sj","password":"123"}
+200 OK • 240 ms • 692 B
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MjQwNiwiZXhwIjoxNzQzNzkzMzA2fQ.m…
+Set-Cookie:    refreshToken=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MjQwNiwiZXhwIjoxNzQ0Mzk3Mj…
+```
+
+Then call the API:
+
+```text
+GET localhost:8080/api/users
+Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaiIsImlhdCI6MTc0Mzc5MjQwNiwiZXhwIjoxNzQzNzkzMzA2fQ.mk2BnseVGmplD_2uT6AXPtMZpn-Bxx-Qfaudqfs6hlI
+
+Response: 403 Forbidden • 28 ms • 300 B   (empty body)
+```
+
+The `/api/users` API needs **ROLE_USER**, but the user has **ROLE_ADMIN**, so there's a mismatch → **403**. The token itself is valid (the user **is** authenticated); they just aren't **authorized**.
+
+> Roles are not hierarchical by default: ADMIN does **not** automatically include USER. Use `hasAnyRole("USER", "ADMIN")` or define a `RoleHierarchy` bean (`ROLE_ADMIN > ROLE_USER`) if admins should get user APIs too.
 
 ---
 
-![alt text](image-44.png)
+## 14. Review: what to improve in the Part B code
+
+The Part B code is great for learning the framework internals. Before using it for real, fix these:
+
+| Issue | Why it matters | Fix |
+|---|---|---|
+| **Refresh token is a JWT with the same shape as the access token** (`{"sub","iat","exp"}`) | The 7-day refresh token can be sent as `Authorization: Bearer …` to **any API**, and `JwtValidationFilter` will accept it. That turns the refresh token into a 7-day access token | Add a `"type":"refresh"` / `"type":"access"` claim and check it in each filter, or use a random DB-stored refresh token (Part C) |
+| Refresh token can't be revoked, isn't rotated | A stolen refresh cookie works for 7 days; logout can't kill it | Store refresh tokens server-side, rotate on each use (Part C) |
+| Failed login/validation throws out of the filter | Returns an opaque 403/500 instead of a clean 401 | Catch `AuthenticationException` in the filters and write 401, or configure `.exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))` and `permitAll("/error")` |
+| `/generate-token` accepts any HTTP method | `GET /generate-token` tries to read a JSON body | Also check `request.getMethod().equals("POST")` |
+| Secret hard-coded in the class, 0.11-style jjwt API | Secret ends up in Git; deprecated methods | Load a Base64 256-bit secret from config/env (`openssl rand -base64 32`), use the 0.12 API (section 10.3) |
+| Anyone can register with `"role":"ROLE_ADMIN"` | Privilege escalation | Assign `ROLE_USER` on the server; admins are created separately |
+| Refresh cookie + `csrf.disable()` | A cookie is sent automatically, so CSRF matters for `/refresh-token` again (section 6) | `SameSite=Strict` on the cookie (use `ResponseCookie`), and/or a CSRF token for that endpoint. The impact is limited because the new token goes into a response header the attacker can't read |
+| `new ObjectMapper()` in every request | Wasteful, ignores Boot's Jackson config | Inject the `ObjectMapper` bean |
 
 ---
 
-![alt text](image-45.png)
+# Part C: a production-style setup (controller based, DB refresh tokens)
 
-![alt text](image-46.png)
+Below is a complete setup built on the same Step 1 code. `UserRegisterEntity`, `UserRegisterEntityRepository`, `UserRegisterEntityService`, and the register API stay the same. The difference from Part B: login/refresh/logout are normal **controller endpoints**, there's **one** JWT filter, and the refresh token is a **random string stored in the DB**.
 
-![alt text](image-47.png)
+![svg](<svgs/14-production-design-refresh-rotation.svg>)
 
----
-
-![alt text](image-48.png)
-
-![alt text](image-49.png)
-
-![alt text](image-50.png)
-
-![alt text](image-51.png)
-
-This is very simple!!
-
----
-
-## Authorization
-
-![alt text](image-52.png)
-
-
-![alt text](image-53.png)
-
-Api will be accessed by Specific role only!!
-
-![alt text](image-54.png)
-
-
-![alt text](image-55.png)
-
-
-![alt text](image-56.png)
-
----
-
-
-Below is a complete setup built on your existing code. Your `UserRegisterEntity`, `UserRegisterEntityRepository`, `UserRegisterEntityService`, and register API stay the same.
-
-## The design
+## 15. The design
 
 | | Access token | Refresh token |
 |---|---|---|
@@ -739,44 +1433,25 @@ Below is a complete setup built on your existing code. Your `UserRegisterEntity`
 The refresh token is stored in the DB so you can **revoke** it on logout. A JWT can't be cancelled before it expires, but a DB row can be deleted. Making the refresh token a random string instead of a JWT keeps it simple: the server just looks it up.
 
 **Files you'll add:**
-```
-config/   SecurityConfig.java (updated)
-jwt/      JwtUtil.java, JwtAuthFilter.java
-entity/   RefreshToken.java
-repo/     RefreshTokenRepository.java
-service/  RefreshTokenService.java
-dto/      LoginRequest.java, RefreshRequest.java, AuthResponse.java
-exception/InvalidRefreshTokenException.java
-controller/AuthController.java
-```
 
----
+| Package | Files |
+|---|---|
+| `config/` | `SecurityConfig.java` (updated) |
+| `jwt/` | `JwtUtil.java`, `JwtAuthFilter.java` |
+| `entity/` | `RefreshToken.java` |
+| `repo/` | `RefreshTokenRepository.java` |
+| `service/` | `RefreshTokenService.java` |
+| `dto/` | `LoginRequest.java`, `RefreshRequest.java`, `AuthResponse.java` |
+| `exception/` | `InvalidRefreshTokenException.java` |
+| `controller/` | `AuthController.java` |
 
-## 1. pom.xml
+## 16. The code
 
-```xml
-<dependency>
-    <groupId>io.jsonwebtoken</groupId>
-    <artifactId>jjwt-api</artifactId>
-    <version>0.12.6</version>
-</dependency>
-<dependency>
-    <groupId>io.jsonwebtoken</groupId>
-    <artifactId>jjwt-impl</artifactId>
-    <version>0.12.6</version>
-    <scope>runtime</scope>
-</dependency>
-<dependency>
-    <groupId>io.jsonwebtoken</groupId>
-    <artifactId>jjwt-jackson</artifactId>
-    <version>0.12.6</version>
-    <scope>runtime</scope>
-</dependency>
-```
+### 16.1 pom.xml
 
-`jjwt-api` is what your code calls. `impl` and `jackson` do the actual signing and JSON work at runtime.
+Same three jjwt dependencies as section 10.1. `jjwt-api` is what your code calls; `impl` and `jackson` do the actual signing and JSON work at runtime.
 
-## 2. application.properties
+### 16.2 application.properties
 
 ```properties
 # Generate with: openssl rand -base64 32   (never commit a real secret)
@@ -785,9 +1460,7 @@ jwt.access-expiration-ms=900000        # 15 minutes
 jwt.refresh-expiration-ms=604800000    # 7 days
 ```
 
----
-
-## 3. JwtUtil: access token generation and validation
+### 16.3 JwtUtil: access token generation and validation
 
 ```java
 import io.jsonwebtoken.Claims;
@@ -852,9 +1525,8 @@ public class JwtUtil {
 ```
 
 **How it works**
-
 - **Constructor:** decodes your Base64 secret into a `SecretKey`. `hmacShaKeyFor` throws an error at startup if the key is shorter than 256 bits, so a weak key can't slip through.
-- **`generateAccessToken`:** builds the three parts.
+- **`generateAccessToken`:** builds the three parts:
   - Header: `{"alg":"HS256"}`, added automatically because the key is an HMAC key.
   - Payload: `sub`, `roles`, `iat`, `exp`.
   - Signature: `signWith(key)` computes HMAC-SHA256 over the header and payload.
@@ -868,9 +1540,7 @@ public class JwtUtil {
   If it returns without throwing, the token is genuine and still valid.
 - **`isTokenValid`:** since signature and expiry are already checked during parsing, all that's left is confirming the token belongs to this user.
 
----
-
-## 4. JwtAuthFilter: validates the token on every request
+### 16.4 JwtAuthFilter: validates the token on every request
 
 ```java
 @Component
@@ -929,15 +1599,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 ```
 
 **How it works**
-
 - `OncePerRequestFilter` guarantees the filter runs exactly once per request.
 - `SecurityContextHolder` is how Spring knows who is calling. Putting an `Authentication` into it is the same as saying "this request is logged in as this user, with these roles". Your `/api/users` endpoint reads from this same place.
 - The filter never rejects a request itself. It either sets the authentication or leaves it empty, and the rules in `SecurityConfig` decide what happens next. That's why the public endpoints (register, login, refresh) still work without a token.
 - The authentication is built with `null` credentials because the password isn't needed after login.
+- Compared to Part B, this filter does the provider's job itself (no custom `AuthenticationToken`/`AuthenticationProvider`). Both are valid; Part B follows the framework's manager/provider design more strictly.
+- It's a `@Component`, so Spring Boot would **also** register it as a regular servlet filter. It still runs only once thanks to `OncePerRequestFilter`, but to be clean, add a `FilterRegistrationBean<JwtAuthFilter>` with `setEnabled(false)`, or don't make it a `@Component` and create it in `SecurityConfig`.
 
----
-
-## 5. RefreshToken entity
+### 16.5 RefreshToken entity
 
 ```java
 @Entity
@@ -970,7 +1639,7 @@ public class RefreshToken {
 
 `@ManyToOne` means one user can have several refresh tokens, for example one per device (phone, laptop). Each login creates a new row.
 
-## 6. RefreshTokenRepository
+### 16.6 RefreshTokenRepository
 
 ```java
 @Repository
@@ -984,7 +1653,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
 `findByToken` looks up a token when the client sends it. `deleteByUser` removes all of a user's tokens, which gives you "log out from all devices".
 
-## 7. InvalidRefreshTokenException
+### 16.7 InvalidRefreshTokenException
 
 ```java
 @ResponseStatus(HttpStatus.UNAUTHORIZED)
@@ -997,7 +1666,7 @@ public class InvalidRefreshTokenException extends RuntimeException {
 
 `@ResponseStatus` makes Spring automatically return **401** whenever this exception is thrown from a controller.
 
-## 8. RefreshTokenService: generation, rotation, revocation
+### 16.8 RefreshTokenService: generation, rotation, revocation
 
 ```java
 @Service
@@ -1061,8 +1730,7 @@ public class RefreshTokenService {
 ```
 
 **How it works**
-
-- **`generateRandomToken`:** 64 bytes from `SecureRandom` (cryptographically secure, unlike `Random`) give 512 bits of randomness, encoded as a URL-safe string. It can't be guessed.
+- **`generateRandomToken`:** 64 bytes from `SecureRandom` (cryptographically secure, unlike `Random`) give 512 bits of randomness, encoded as a URL-safe string (86 characters, which fits `length = 200`). It can't be guessed.
 - **`createRefreshToken`:** saves a row of token, user, and expiry date.
 - **`rotate`** is the refresh step, and it's the most important method here:
   1. Look up the token. If it isn't found, it's fake or already used, so return 401.
@@ -1074,9 +1742,7 @@ public class RefreshTokenService {
 - `noRollbackFor`: by default, throwing a `RuntimeException` rolls back the transaction, which would undo the delete. This setting keeps the expired token deleted even though an exception is thrown.
 - **`revoke`:** deletes one token (logout on this device). **`revokeAllForUser`** deletes all of them (logout everywhere, or after a password change).
 
----
-
-## 9. DTOs
+### 16.9 DTOs
 
 ```java
 public record LoginRequest(String username, String password) {}
@@ -1088,7 +1754,7 @@ public record AuthResponse(String accessToken, String refreshToken) {}
 
 Records are short immutable classes. Spring converts JSON to and from them automatically.
 
-## 10. AuthController: login, refresh, logout
+### 16.10 AuthController: login, refresh, logout
 
 ```java
 @RestController
@@ -1147,7 +1813,6 @@ public class AuthController {
 ```
 
 **How it works**
-
 - **Login:** `authenticationManager.authenticate(...)` does the following for you:
   1. calls your `loadUserByUsername` to fetch the user,
   2. runs `passwordEncoder.matches(rawPassword, storedHash)` with BCrypt,
@@ -1157,9 +1822,7 @@ public class AuthController {
 - **Refresh:** no password is needed. The refresh token proves the user logged in recently. You get back a new access token **and** a new refresh token, and the old refresh token is gone.
 - **Logout:** deletes the refresh token. The current access token keeps working for up to 15 minutes, which is why access tokens are kept short. The client should also discard it.
 
----
-
-## 11. SecurityConfig (updated)
+### 16.11 SecurityConfig (updated)
 
 ```java
 @Configuration
@@ -1200,25 +1863,22 @@ public class SecurityConfig {
 }
 ```
 
-**What changed from your version**
-
+**What changed from the Step 1 version**
 - `"/api/auth/**"` is public, because login, refresh, and logout must work without an access token.
-- The `AuthenticationManager` bean exposes Spring's manager so `AuthController` can use it. Spring Boot wires it automatically to your `UserDetailsService` (`UserRegisterEntityService`) and your `PasswordEncoder` bean.
-- `HttpStatusEntryPoint(UNAUTHORIZED)`: without this, Spring returns **403** for missing or expired tokens. A **401** is the correct status, and the frontend uses it as the signal "call `/refresh` now".
+- The `AuthenticationManager` bean exposes Spring's manager so `AuthController` can use it. Spring Boot wires it automatically to your `UserDetailsService` (`UserRegisterEntityService`) and your `PasswordEncoder` bean, creating the `DaoAuthenticationProvider` for you.
+- `HttpStatusEntryPoint(UNAUTHORIZED)`: without this, Spring returns **403** for missing or expired tokens (exactly what we saw in Part B). A **401** is the correct status, and the frontend uses it as the signal "call `/refresh` now".
 - `addFilterBefore(...)` makes your JWT filter run before Spring's built-in login filter, so the request is already authenticated when it reaches authorization.
 
----
-
-## The complete flow
+## 17. The complete flow
 
 **1. Register**
-```
+```text
 POST /api/user-register
 {"username":"mohit","password":"1234","role":"ROLE_USER"}
 ```
 
 **2. Log in**
-```
+```text
 POST /api/auth/login
 {"username":"mohit","password":"1234"}
 
@@ -1226,7 +1886,7 @@ POST /api/auth/login
 ```
 
 **3. Call a protected API**
-```
+```text
 GET /api/users
 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
 → 200
@@ -1234,12 +1894,12 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
 `JwtAuthFilter` validates the token, sets the `SecurityContext`, and the controller runs.
 
 **4. After 15 minutes the access token expires**
-```
+```text
 GET /api/users  →  401
 ```
 
 **5. The client refreshes**
-```
+```text
 POST /api/auth/refresh
 {"refreshToken":"q8Zk3...xY"}
 
@@ -1248,34 +1908,35 @@ POST /api/auth/refresh
 The old refresh token is now deleted. The client retries step 3 with the new access token. The user never notices any of this.
 
 **6. Log out**
-```
+```text
 POST /api/auth/logout
 {"refreshToken":"<current refresh token>"}
 ```
 
 **7. After 7 days without use**, the refresh token has expired, `/refresh` returns 401, and the user has to log in again.
 
----
-
-## Improvements for a real project
+## 18. Improvements for a real project
 
 - **Hash refresh tokens in the DB.** Store a SHA-256 hash of the token instead of the raw value, so a database leak doesn't hand out working tokens.
-- **Reuse detection.** If an already-used refresh token shows up again, it was probably stolen. Call `revokeAllForUser` to log that user out everywhere.
+- **Reuse detection.** If an already-used refresh token shows up again, it was probably stolen. Call `revokeAllForUser` to log that user out everywhere. (To detect reuse you must keep used tokens marked as `used` instead of deleting them.)
 - **Clean up expired rows** with a `@Scheduled` job that deletes tokens past their `expiryDate`.
-- **Refresh token storage on the frontend.** Putting it in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie protects it from XSS. If you do that, remember from your first question that CSRF protection matters again for the `/refresh` endpoint.
-- **Lock down roles at registration.** Your register API still lets anyone send `"role":"ROLE_ADMIN"`. Set `ROLE_USER` on the server instead of trusting the request.
+- **Refresh token storage on the frontend.** Putting it in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie protects it from XSS. If you do that, remember from section 6 that CSRF protection matters again for the `/refresh` endpoint.
+- **Lock down roles at registration.** The register API still lets anyone send `"role":"ROLE_ADMIN"`. Set `ROLE_USER` on the server instead of trusting the request.
 
 ---
+
+# Part D: logout and revocation
+
+## 19. A JWT stays valid until exp: options 1-4
+
+![svg](<svgs/15-logout-revocation-options.svg>)
 
 **A JWT stays valid until its `exp` time, even after logout.** The server doesn't store it anywhere, so there's nothing to delete. Anyone holding the token can keep using it until it expires.
 
 That's the main trade-off of stateless JWT. To invalidate a token before it expires, the server has to keep *some* state again. Here are the options, from simplest to strongest.
 
----
+### Option 1: Short access token + revocable refresh token (what Part C already has)
 
-## Option 1: Short access token + revocable refresh token (what you already have)
-
-This is the setup from the last answer:
 - The access token lives only **15 minutes**.
 - Logout **deletes the refresh token** from the DB.
 - The client deletes both tokens from its storage.
@@ -1284,15 +1945,13 @@ After logout, the old access token works for at most 15 more minutes, and then i
 
 Use options 2 and 3 when you need the token to stop working **immediately**.
 
----
+### Option 2: Denylist (blacklist) of logged-out tokens
 
-## Option 2: Denylist (blacklist) of logged-out tokens
+![svg](<svgs/16-denylist-and-token-version.svg>)
 
-Give every JWT a unique ID (`jti`). On logout, save that ID. The filter rejects any token whose ID is on the list.
+Give every JWT a unique ID (`jti`). On logout, save that ID. The filter rejects any token whose ID is on the list. You only need to keep each entry **until the token would have expired anyway**, so the list stays small.
 
-You only need to keep each entry **until the token would have expired anyway**, so the list stays small.
-
-### Step 1: Add a unique ID to every token (JwtUtil)
+**Step 1: add a unique ID to every token (JwtUtil)**
 
 ```java
 public String generateAccessToken(UserDetails user) {
@@ -1312,7 +1971,7 @@ public String generateAccessToken(UserDetails user) {
 }
 ```
 
-### Step 2: Table for revoked tokens
+**Step 2: table for revoked tokens**
 
 ```java
 @Entity
@@ -1342,7 +2001,7 @@ public interface RevokedTokenRepository extends JpaRepository<RevokedToken, Stri
 }
 ```
 
-### Step 3: TokenBlacklistService
+**Step 3: TokenBlacklistService**
 
 ```java
 @Service
@@ -1382,7 +2041,7 @@ public class TokenBlacklistService {
 
 Add `@EnableScheduling` to your main application class so `cleanup()` runs.
 
-### Step 4: Check the denylist in JwtAuthFilter
+**Step 4: check the denylist in JwtAuthFilter**
 
 ```java
 try {
@@ -1409,7 +2068,7 @@ try {
 
 (Inject `TokenBlacklistService` into the filter's constructor.)
 
-### Step 5: Logout revokes both tokens (AuthController)
+**Step 5: logout revokes both tokens (AuthController)**
 
 ```java
 @PostMapping("/logout")
@@ -1433,13 +2092,11 @@ Now the logout request sends `Authorization: Bearer <accessToken>` plus `{"refre
 
 **Redis is a better fit than a DB table** for the denylist in production. You store `jti` with a TTL equal to the token's remaining lifetime, Redis deletes it automatically when it expires (no cleanup job), and lookups are much faster than a DB query.
 
----
-
-## Option 3: Token version per user (logout from all devices)
+### Option 3: Token version per user (logout from all devices)
 
 The denylist handles one token at a time. To kill **every** token for a user at once (after "log out everywhere", a password change, or a ban), store a version number on the user.
 
-### Add a field to UserRegisterEntity
+**Add a field to UserRegisterEntity**
 
 ```java
 @Column(nullable = false)
@@ -1449,7 +2106,7 @@ public int getTokenVersion() { return tokenVersion; }
 public void incrementTokenVersion() { this.tokenVersion++; }
 ```
 
-### Put the version into the JWT (JwtUtil)
+**Put the version into the JWT (JwtUtil)**
 
 ```java
 public String generateAccessToken(UserRegisterEntity user) {
@@ -1458,7 +2115,7 @@ public String generateAccessToken(UserRegisterEntity user) {
 }
 ```
 
-### Compare it in JwtAuthFilter
+**Compare it in JwtAuthFilter**
 
 ```java
 UserRegisterEntity user = (UserRegisterEntity) userService.loadUserByUsername(username);
@@ -1470,7 +2127,7 @@ if (tokenVer == null || tokenVer != user.getTokenVersion()) {
 }
 ```
 
-### Logout from all devices
+**Logout from all devices**
 
 ```java
 @Transactional
@@ -1485,15 +2142,11 @@ public void logoutAllDevices(UserRegisterEntity user) {
 
 This costs nothing extra in your app, because your filter **already loads the user from the DB** on every request.
 
----
-
-## Option 4: Change the secret key (emergency only)
+### Option 4: Change the secret key (emergency only)
 
 If your secret key leaks, replace it. Every token ever issued becomes invalid instantly, and **every user is logged out**. Use this only for emergencies.
 
----
-
-## Which one to use
+### Which one to use
 
 | Need | Solution |
 |---|---|
@@ -1502,28 +2155,26 @@ If your secret key leaks, replace it. Every token ever issued becomes invalid in
 | "Log out all devices", password change, banning a user | Option 3 (token version) |
 | Secret key leaked | Option 4 (rotate the key) |
 
-**A good combination for your project:** 15-minute access tokens, refresh token rotation (already done), and token version (Option 3). It needs no extra table or Redis, and it covers password changes and logout-all.
+**A good combination for this project:** 15-minute access tokens, refresh token rotation (already done), and token version (Option 3). It needs no extra table or Redis, and it covers password changes and logout-all.
 
-One thing to keep in mind: options 2 and 3 make your API **partly stateful** again, since each request does a lookup. That's the price of instant revocation, and it's an accepted trade-off. Most real systems do some version of it.
+Keep in mind that options 2 and 3 make your API **partly stateful** again, since each request does a lookup. That's the price of instant revocation, and it's an accepted trade-off. Most real systems do some version of it.
 
----
-## If a person do login ,logout 15 to 20 times then 15 tp 20 jwt token be genarated
+## 20. 20 logins = 20 JWTs: is that a problem?
+
+*If a person logs in and out 15 to 20 times, 15 to 20 JWT tokens are generated.*
+
+![svg](<svgs/17-many-logins-what-piles-up.svg>)
 
 Yes, every login creates a **new** JWT, so 20 logins produce 20 tokens. That's normal and not a problem. Here's why, and what does need handling.
 
-## The JWTs themselves cost nothing
-
+**The JWTs themselves cost nothing**
 - **The server doesn't store JWTs.** A token exists only on the client that received it, so 20 tokens use zero database space.
 - **Generating one is very cheap.** It's a single HMAC computation, a few microseconds.
 - **Old tokens die on their own.** Each has a 15-minute `exp`, after which it's useless forever. You never have to delete anything.
 
 So at any moment there are at most a handful of "still valid" tokens for that user, and only within the last 15 minutes.
 
-## Are the old ones a security risk?
-
-Not really. A logged-out token is still technically valid for up to 15 minutes, but only the person who received it has it. Someone would have to **steal** it in that window to misuse it.
-
-How each option from the last answer handles 20 logins:
+**Are the old ones a security risk?** Not really. A logged-out token is still technically valid for up to 15 minutes, but only the person who received it has it. Someone would have to **steal** it in that window to misuse it.
 
 | Setup | What happens with 20 login/logout cycles |
 |---|---|
@@ -1531,13 +2182,9 @@ How each option from the last answer handles 20 logins:
 | Option 2 (denylist) | Each logout adds 1 row, so at most ~20 rows, and the cleanup job removes each one once its token has expired. |
 | Option 3 (token version) | Nothing is stored. If you increment the version on logout, every older token dies instantly. |
 
-## What does pile up: refresh tokens
+**What does pile up: refresh tokens.** Refresh tokens **are** stored in the DB. Logout deletes the row, so login → logout → login is fine. The problem is a user who logs in **without** logging out (closes the tab, clears the browser, logs in on many devices). Each login adds a row that lives for 7 days. Two fixes:
 
-Refresh tokens **are** stored in the DB. Logout deletes the row, so login → logout → login is fine.
-
-The problem is a user who logs in **without** logging out (closes the tab, clears the browser, logs in on many devices). Each login adds a row that lives for 7 days. Two fixes:
-
-### Fix 1: Delete expired refresh tokens regularly
+**Fix 1: delete expired refresh tokens regularly**
 
 ```java
 // RefreshTokenRepository
@@ -1555,9 +2202,7 @@ public void deleteExpiredTokens() {
 
 (Needs `@EnableScheduling` on your main class.)
 
-### Fix 2: Limit active sessions per user
-
-For example, allow at most 5 devices. On a new login, the oldest session is removed.
+**Fix 2: limit active sessions per user.** For example, allow at most 5 devices. On a new login, the oldest session is removed.
 
 ```java
 // RefreshTokenRepository
@@ -1588,12 +2233,58 @@ public RefreshToken createRefreshToken(UserRegisterEntity user) {
 
 With `MAX_SESSIONS = 1`, you get "only one active login at a time", like some banking apps: logging in on a new device logs out the old one.
 
-## One more thing: rate-limit the login endpoint
+**One more thing: rate-limit the login endpoint.** Logging in 20 times in a row is harmless for one honest user. But someone hammering `/api/auth/login` thousands of times is usually **password guessing**, and BCrypt checks are deliberately slow, so it also loads your server. Limit login attempts per IP or username (for example, 5 per minute) with a library like **Bucket4j**, or at your API gateway or Nginx.
 
-Logging in 20 times in a row is harmless for one honest user. But someone hammering `/api/auth/login` thousands of times is usually **password guessing**, and BCrypt checks are deliberately slow, so it also loads your server. Limit login attempts per IP or username (for example, 5 per minute) with a library like **Bucket4j**, or at your API gateway or Nginx.
-
-## Summary
-
+**Summary**
 - Many JWTs being created is fine: they aren't stored and they expire by themselves.
 - Refresh tokens are what accumulate, so clean up expired ones and optionally cap sessions per user.
 - If you want logout to kill every old token instantly, use the token version from Option 3.
+
+---
+
+## 21. Interview questions
+
+**Q1. What is a JWT and what are its three parts?**
+A signed, Base64URL-encoded token: `header.payload.signature`. The header names the algorithm (`{"alg":"HS256"}`), the payload carries claims (`sub`, `iat`, `exp`, roles…), and the signature is `HMAC(header.payload, secret)` (or an RSA/EC signature). It is signed, not encrypted: anyone can read the payload, but nobody can change it without invalidating the signature.
+
+**Q2. Can a user change their role inside the token?**
+They can edit the payload, but the server recomputes the signature with its secret and it won't match, so the token is rejected (`SignatureException` → 401). Forgery is only possible with a weak or leaked secret, `alg: none` acceptance, or RS256→HS256 algorithm confusion.
+
+**Q3. Why doesn't Spring Security provide JWT authentication out of the box (in the course's sense)?**
+Apps differ in payload content, signing algorithm (HMAC vs RSA) and refresh strategy, so the course builds it by hand. (Spring Security **does** ship `oauth2-resource-server`: `http.oauth2ResourceServer(o -> o.jwt(...))` validates JWTs with a `JwtDecoder` and `JwtAuthenticationProvider`, which is the standard choice when tokens come from an auth server like Keycloak or Auth0.)
+
+**Q4. Explain how ProviderManager chooses an AuthenticationProvider.**
+It loops over its provider list and calls `supports(authentication.getClass())` on each. It skips providers that return false, calls `authenticate()` on those that return true, and stops at the first non-null result. That's why a custom `JwtAuthenticationToken` plus a provider whose `supports()` matches it is enough to plug JWT into the framework, while `UsernamePasswordAuthenticationToken` still goes to `DaoAuthenticationProvider`.
+
+**Q5. Walk through the request flow for `GET /api/users` with a Bearer token.**
+The JWT filter extracts the token → wraps it in an unauthenticated `Authentication` → `AuthenticationManager` → the JWT provider validates signature and expiry, reads `sub`, loads `UserDetails`, and returns an authenticated `UsernamePasswordAuthenticationToken` with authorities → the filter puts it in `SecurityContextHolder` → `filterChain.doFilter()` → `AuthorizationFilter` checks the rules (`authenticated()`, `hasRole`) → controller.
+
+**Q6. Why do we disable CSRF and sessions for JWT APIs?**
+`STATELESS`: each request carries its own proof, and there's no `HttpSession`. CSRF exploits credentials the browser attaches automatically (cookies). A Bearer header is only added by your JS, so a forged cross-site request has no token. If the JWT (or refresh token) lives in a cookie, CSRF protection is needed again.
+
+**Q7. Why short-lived access tokens + refresh tokens?**
+A JWT can't be deleted, so a stolen long-lived one is dangerous. Keeping access tokens at 5–15 min limits the damage, and a long-lived refresh token (sent only to the refresh endpoint, ideally stored server-side and rotated) gives new access tokens without asking for the password again.
+
+**Q8. Where should the client store tokens?**
+Access token: in memory (or localStorage, accepting XSS risk). Refresh token: an `HttpOnly; Secure; SameSite=Strict` cookie scoped with `Path` to the refresh endpoint, so JS can't read it and it isn't sent everywhere. Then protect the refresh endpoint against CSRF.
+
+**Q9. What is refresh token rotation and reuse detection?**
+Each refresh deletes (or marks used) the old refresh token and issues a new one, so every refresh token works once. If a used token is presented again, someone copied it, so revoke all of that user's tokens.
+
+**Q10. How do you log a user out with JWT?**
+Delete the refresh token (Option 1). For immediate effect, add the token's `jti` to a denylist (Redis with TTL = remaining lifetime), or bump a per-user `tokenVersion` claim to kill all their tokens. Rotating the signing key logs everyone out (emergency only).
+
+**Q11. 401 vs 403 in a JWT API?**
+401: not authenticated (missing, invalid or expired token); the client should refresh or log in. 403: authenticated but not allowed (e.g. a ROLE_ADMIN user calling a `hasRole("USER")` endpoint). Spring returns 403 for both by default when no entry point is configured, so set `HttpStatusEntryPoint(UNAUTHORIZED)`.
+
+**Q12. HS256 vs RS256: when to use which?**
+HS256: one shared secret, simple, fine when the same service issues and verifies. RS256/ES256: the private key signs, the public key verifies. Use it when many services verify tokens but only the auth server may issue them (publish keys via JWKS).
+
+**Q13. What problem do you see if the refresh token is also a JWT signed with the same key and validated by the same provider?**
+It is indistinguishable from an access token, so a 7-day refresh token can be used directly as a Bearer token on any API. Add a `type` claim (`access`/`refresh`) and check it, use a separate key, or use opaque DB-stored refresh tokens.
+
+**Q14. A user's role changed but their old token still has the old role. How do you handle it?**
+Either accept staleness up to the access token's lifetime (keep it short), load authorities from the DB in the filter on each request (as our filter already does via `loadUserByUsername`), or bump the token version to force re-login.
+
+**Q15. Why does our custom filter use `OncePerRequestFilter`, and why isn't it a `@Component` in Part B?**
+`OncePerRequestFilter` guarantees a single execution per request even with forwards/includes. If it were a `@Component`, Spring Boot would also auto-register it as a servlet filter outside the security chain, so it's instantiated in `SecurityConfig` and added with `addFilterBefore`/`addFilterAfter` (or the auto-registration is disabled with a `FilterRegistrationBean`).
