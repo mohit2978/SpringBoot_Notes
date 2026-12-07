@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560">
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="500.0" y="44.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="26" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">JPQL syntax, piece by piece</text>
+  <text x="500.0" y="260.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">@Query(&quot;SELECT u FROM UserDetails u WHERE u.name = :userFirstName&quot;)</text>
+  <text x="500.0" y="292.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">List&lt;UserDetails&gt; findByUserName(@Param(&quot;userFirstName&quot;) String userName);</text>
+  <rect x="40" y="90" width="240" height="60" rx="10" fill="#a5d8ff"/>
+  <path d="M49.6,89.3 Q160.5,88.7 270.1,89.7 Q279.1,90.0 279.1,99.9 Q278.7,118.8 279.8,140.7 Q279.2,149.4 270.3,150.9 Q160.2,149.7 51.0,149.1 Q40.7,149.6 39.3,139.2 Q39.4,120.9 39.4,100.2 Q40.3,89.7 53.1,89.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48.6,89.1 Q160.9,89.7 269.4,90.3 Q279.9,89.4 280.9,100.6 Q278.8,120.4 280.1,141.2 Q280.7,149.3 271.5,148.8 Q159.6,151.2 48.9,150.0 Q38.5,150.5 40.8,140.2 Q41.8,119.1 40.6,100.3 Q40.3,89.9 54.1,91.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="160.0" y="116.1" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">u = entity alias</text>
+  <text x="160.0" y="133.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">(returns all the fields)</text>
+  <rect x="330" y="90" width="280" height="60" rx="10" fill="#d0bfff"/>
+  <path d="M339.9,90.3 Q468.7,90.6 600.3,91.0 Q610.6,89.6 609.8,100.3 Q608.6,119.9 609.3,139.2 Q609.1,150.5 599.3,149.5 Q469.7,151.1 339.2,149.9 Q330.1,150.8 330.6,140.7 Q329.3,119.7 329.7,100.8 Q330.9,89.3 342.4,89.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M339.1,90.0 Q470.4,88.9 598.4,89.7 Q609.6,90.2 611.4,100.6 Q610.1,120.6 610.6,138.6 Q611.3,150.9 601.2,151.0 Q469.5,149.5 338.7,150.4 Q328.6,148.6 329.1,138.9 Q329.2,117.9 328.4,98.9 Q328.7,89.6 341.5,91.2" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="470.0" y="116.1" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">UserDetails = an ENTITY,</text>
+  <text x="470.0" y="133.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">not a table name</text>
+  <rect x="660" y="90" width="300" height="60" rx="10" fill="#b2f2bb"/>
+  <path d="M670.2,89.3 Q809.3,89.5 949.7,89.2 Q960.7,91.0 959.9,100.0 Q958.8,118.8 959.7,139.5 Q960.7,149.3 949.0,150.9 Q810.1,148.9 670.1,149.1 Q660.1,151.0 660.7,140.4 Q659.3,119.6 659.3,100.5 Q660.1,90.6 672.7,89.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M671.0,91.6 Q811.7,91.5 951.0,90.8 Q959.1,90.1 959.5,98.5 Q957.7,118.9 959.2,140.6 Q961.5,149.8 951.4,151.6 Q812.2,149.4 669.1,149.1 Q659.0,149.1 660.4,141.3 Q661.6,119.9 660.5,101.0 Q658.7,90.5 674.3,90.9" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="810.0" y="116.1" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">u.name = an entity FIELD,</text>
+  <text x="810.0" y="133.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">not a column (user_name)</text>
+  <rect x="660" y="360" width="300" height="80" rx="10" fill="#ffd8a8"/>
+  <path d="M670.5,360.0 Q809.0,360.9 949.7,360.6 Q960.9,359.8 959.8,370.9 Q960.7,399.0 959.3,429.3 Q960.8,440.6 949.3,440.7 Q811.4,440.5 669.7,440.1 Q659.3,439.0 660.9,430.3 Q660.1,401.3 659.9,370.7 Q660.7,359.4 672.5,359.6" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M669.2,360.3 Q808.8,359.6 948.8,361.3 Q959.5,359.9 960.3,371.3 Q959.6,402.0 960.0,430.1 Q960.1,438.5 949.8,439.0 Q807.6,441.4 669.0,439.9 Q660.7,440.2 659.4,430.1 Q660.3,401.4 658.7,370.2 Q659.2,359.3 673.9,360.0" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="810.0" y="388.6" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">:userFirstName ⇄ @Param(&quot;userFirstName&quot;)</text>
+  <text x="810.0" y="404.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">binds the method parameter to the</text>
+  <text x="810.0" y="419.8" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">named parameter in the query</text>
+  <rect x="40" y="360" width="520" height="120" rx="10" fill="#ffec99"/>
+  <path d="M50.1,360.5 Q301.2,359.8 550.2,360.0 Q560.0,360.4 559.9,370.1 Q559.9,421.3 560.4,470.8 Q560.9,479.5 550.1,480.9 Q301.0,478.9 49.2,479.9 Q39.1,479.5 39.1,470.3 Q40.9,421.2 39.3,370.4 Q40.3,359.3 53.8,360.9" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M49.1,361.4 Q299.5,359.9 551.6,361.1 Q558.9,359.8 560.0,369.5 Q558.5,419.1 560.7,468.5 Q560.2,479.8 548.5,479.5 Q300.6,480.1 48.6,481.6 Q40.9,481.5 38.7,469.2 Q37.8,421.3 39.3,368.8 Q39.8,361.3 54.0,359.2" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="300.0" y="393.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Return type: no strict rule</text>
+  <text x="300.0" y="408.6" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">• List&lt;UserDetails&gt;, or a single UserDetails / Optional</text>
+  <text x="300.0" y="424.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">• but if more than one row comes back and the return</text>
+  <text x="300.0" y="439.8" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">  type is a single object → exception</text>
+  <text x="300.0" y="455.4" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">  (IncorrectResultSizeDataAccessException)</text>
+  <path d="M229.6,250.5 Q195.2,201.5 159.5,151.5" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M230.5,249.8 Q192.9,203.1 160.3,152.7" fill="none" stroke="#1971c2" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M162.4,165.8 L160.0,152.0" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M172.3,158.7 L160.0,152.0" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M369.5,250.4 Q419.0,201.9 469.9,151.8" fill="none" stroke="#6741d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M370.1,251.0 Q418.9,199.2 470.1,151.4" fill="none" stroke="#6741d9" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M456.7,156.5 L470.0,152.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M465.3,165.2 L470.0,152.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M559.5,249.6 Q658.9,200.3 759.8,151.8" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M560.6,249.5 Q660.0,199.5 759.6,150.8" fill="none" stroke="#2f9e44" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M746.0,152.1 L760.0,152.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M751.4,163.0 L760.0,152.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M689.7,299.4 Q725.6,329.1 759.6,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M691.0,299.1 Q726.5,328.7 760.0,358.8" fill="none" stroke="#e8590c" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M754.2,345.3 L760.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M746.4,354.6 L760.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M779.9,250.0 Q810.5,305.2 839.8,358.4" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M780.5,250.3 Q809.5,303.3 838.9,357.1" fill="none" stroke="#e8590c" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M839.2,344.0 L840.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M828.6,349.9 L840.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M169.5,300.3 Q184.4,328.2 199.5,358.4" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M170.9,300.4 Q184.0,327.8 199.5,357.9" fill="none" stroke="#e8590c" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M199.6,344.0 L200.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M188.8,349.6 L200.0,358.0" fill="none" stroke="#e8590c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="520.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#6741d9" text-anchor="middle" font-weight="normal" xml:space="preserve">JPQL = Java Persistence Query Language: SQL-like, works on entities and fields, database independent.</text>
+</svg>

@@ -1,45 +1,74 @@
+# Spring Boot Exception Handling
 
+> All diagrams are in [svgs/](svgs/). Most are **animated**: a coloured dot moves along the arrows (blue = request, red = exception/error, orange = forward to `/error`, green = response), the active box lights up, and the yellow bar at the bottom explains each step. There are no text-based diagrams: the old screenshots and the mermaid flowchart are now SVGs.
 
-![HTTP Status Codes](http-status-codes.svg)
+![svg](<svgs/01-http-status-codes.svg>)
 
-## Exception Handling
+## Table of contents
+1. [Exception handling: the big picture](#1-exception-handling-the-big-picture)
+2. [The sequence when an exception occurs](#2-the-sequence-when-an-exception-occurs)
+3. [The flow with an example: why always 500?](#3-the-flow-with-an-example-why-always-500)
+4. [Creating the ResponseEntity yourself](#4-creating-the-responseentity-yourself)
+5. [DefaultErrorAttributes: the source code](#5-defaulterrorattributes-the-source-code)
+6. [What is DefaultErrorAttributes, and where does it fit?](#6-what-is-defaulterrorattributes-and-where-does-it-fit)
+7. [Resolver 1: ExceptionHandlerExceptionResolver](#7-resolver-1-exceptionhandlerexceptionresolver)
+8. [Global exception handling (@ControllerAdvice)](#8-global-exception-handling-controlleradvice)
+9. [Resolver 2: ResponseStatusExceptionResolver](#9-resolver-2-responsestatusexceptionresolver)
+10. [@ResponseStatus on an @ExceptionHandler method: the internals](#10-responsestatus-on-an-exceptionhandler-method-the-internals)
+11. [Resolver 3: DefaultHandlerExceptionResolver](#11-resolver-3-defaulthandlerexceptionresolver)
+12. [Key points](#12-key-points)
+13. [Interview questions](#13-interview-questions)
 
-Exception Handling!! This is very frequently asked in interviews!!
+---
 
-![alt text](image-1.png)
+## 1. Exception handling: the big picture
 
-In here ExceptionHandlerExceptionResolver, ResponseStatusExceptionResolver and DefaultHandlerExceptionResolver are very important resolvers!!
+Exception handling is **very frequently asked in interviews**.
 
-HandlerExceptionResolverComposite and DefaultErrorAttributes are helper classes! These are also very important!!
+![svg](<svgs/02-handler-exception-resolver-hierarchy.svg>)
 
-The top interface HandlerExceptionResolver is the one which has method called doResolveException()!!
+| Class | Kind | Role |
+|---|---|---|
+| `HandlerExceptionResolver` | «interface» | The top interface. Has `resolveException(…)`; `AbstractHandlerExceptionResolver` implements it and calls the template method **`doResolveException()`** |
+| `HandlerExceptionResolverComposite` | helper | **Orchestrates** all resolvers, in order |
+| `AbstractHandlerExceptionResolver` | «abstract» | Base class of the resolvers |
+| `AbstractHandlerMethodExceptionResolver` | «abstract» | Base for `ExceptionHandlerExceptionResolver` |
+| **`ExceptionHandlerExceptionResolver`** | resolver 1 | `@ExceptionHandler` / `@ControllerAdvice` |
+| **`ResponseStatusExceptionResolver`** | resolver 2 | `@ResponseStatus` / `ResponseStatusException` |
+| **`DefaultHandlerExceptionResolver`** | resolver 3 | Standard Spring MVC exceptions |
+| `DefaultErrorAttributes` | helper | Builds the error response body (map) |
 
-We know 1st requests come to DispatcherServlet!! This invokes the controller!! In Controller there can be exception or DispatcherServlet not able to call controller throws exception!!
+- `ExceptionHandlerExceptionResolver`, `ResponseStatusExceptionResolver` and `DefaultHandlerExceptionResolver` are the **very important resolvers**.
+- `HandlerExceptionResolverComposite` and `DefaultErrorAttributes` are **helper classes**, and also very important.
+- We know requests first come to the **DispatcherServlet**, which invokes the controller. An exception can be thrown inside the controller, or the DispatcherServlet itself can fail to call the controller (e.g. no handler, bad request body).
 
+---
 
+## 2. The sequence when an exception occurs
 
+![svg](<svgs/03-resolver-chain-flow.svg>)
 
-### Let's understand the sequence, when any exception occurs
+Whenever an exception occurs, the DispatcherServlet calls `HandlerExceptionResolverComposite`, which calls the 3 resolvers **in sequence, left to right**.
 
-![alt text](image-2.png)
-Suppose in any case exception occurs!! Dispatcher servlet calls HandlerExceptionResolverComposite now that calls all 3 resolver in sequence given above left to right can see in above diagram!!
+**Flow:**
+1. `DispatcherServlet` → any exception? → **Yes** → `HandlerExceptionResolverComposite` (flow from left to right).
+2. First → **`ExceptionHandlerExceptionResolver`**.
+3. After each resolver, control goes back to `HandlerExceptionResolverComposite`, which checks: **was the exception handled by the previous resolver?**
+   - **Yes** → don't go further; go to `DefaultErrorAttributes` / return the response.
+   - **No** → **`ResponseStatusExceptionResolver`** → handled? **No** → **`DefaultHandlerExceptionResolver`**.
+4. → `DefaultErrorAttributes` → **return the error response**.
 
-Flow:
-1. `DispatcherServlet` → any Exception? → Yes → `HandlerExceptionResolverComposite` (Flow from Left to Right)
-2. First → `ExceptionHandlerExceptionResolver`
+This is how the resolvers handle an exception:
+- `HandlerExceptionResolverComposite` **orchestrates / manages** all the resolvers.
+- `DefaultErrorAttributes` is the class that **creates the content of the response** sent to the client. More precisely, `BasicErrorController` (the `/error` endpoint) builds the `ResponseEntity` and asks `DefaultErrorAttributes` for the body map (section 6).
 
-After this resolver control goes back to HandlerExceptionResolverComposite and there it checks if exception is handled if yes then not go further and goes to DefaultErrorAttribute class!! And this continues can see in below diagram!!
+> Precision: when a resolver writes the response itself (e.g. an `@ExceptionHandler` returning a `ResponseEntity`), `DefaultErrorAttributes` is **not** used. It's used when the exception is unhandled, or when a resolver only calls `response.sendError(...)`, which makes the servlet container forward to `/error`.
 
-![alt text](image-3.png)
+---
 
-3. → Exception Handled by Previous Resolver? → NO → `ResponseStatusExceptionResolver` → Exception Handled by Previous Resolver? → NO → `DefaultHandlerExceptionResolver`
-4. → `DefaultErrorAttributes` → Return Error Response
+## 3. The flow with an example: why always 500?
 
-This is how Resolver handles the exception!!
-
-HandlerExceptionResolverComposite orchestrates or manages All resolvers!! DefaultErrorAttributes is class which create the response what need to be send to the client!!
-
-### Let's see the flow with an example
+![svg](<svgs/04-why-500-without-responseentity.svg>)
 
 ```java
 @RestController
@@ -54,9 +83,11 @@ public class UserController {
 ```
 
 Output:
-```
+
+```http
 GET localhost:8080/api/get-user
 500 Internal Server Error
+
 {
   "timestamp": "2024-10-22T16:36:34.796+00:00",
   "status": 500,
@@ -65,7 +96,7 @@ GET localhost:8080/api/get-user
 }
 ```
 
-See this is output we are getting!!
+That's the output we get. Now with our own exception:
 
 ```java
 public class CustomException extends RuntimeException{
@@ -101,9 +132,11 @@ public class UserController {
 }
 ```
 
-again output is same:
-```
+Again the output is the same:
+
+```http
 500 Internal Server Error
+
 {
   "timestamp": "2024-10-22T16:41:41.887+00:00",
   "status": 500,
@@ -112,18 +145,18 @@ again output is same:
 }
 ```
 
-Here we are throwing bad request but out you see below clearly!! Again same output!!
+We threw BAD_REQUEST, but the output is again the same.
 
-Why for both output is same?
-Why when  my Return Code "BAD_REQUEST" i.e. 400 then also output is 500  and my error message is not shown in output?
+**Why is the output the same for both? Why, when my return code is BAD_REQUEST (400), is the output still 500, and why isn't my error message shown?**
 
-In both the example, we are not creating the **ResponseEntity** object, we are just returning the exception, some other class is creating the ResponseEntity Object.
+- In both examples we are **not creating the `ResponseEntity` object**; we just throw the exception, and **some other class creates the ResponseEntity**.
+- If we need full control and don't want to rely on exception resolvers, we have to **create the ResponseEntity object ourselves**.
+- The `HttpStatus status` field lives in **our** class; Spring doesn't know about it. None of the 3 resolvers understands `NullPointerException` or our plain `CustomException`, so no status or message is set. Then `/error` → `BasicErrorController` + `DefaultErrorAttributes` fill in defaults, and the **default status is 500**.
+- The `message` field is missing because `server.error.include-message` defaults to `never` (so internal messages don't leak).
 
-If we need full control and don't want to rely on Exception Resolvers, then we have to create the ResponseEntity Object.
+---
 
-This is the reason!! ResponseEntity is created by DefaultErrorAttribute!! and by default it put status code 500!!
-
-### Example
+## 4. Creating the ResponseEntity yourself
 
 ```java
 public class ErrorResponse {
@@ -150,7 +183,8 @@ public class ErrorResponse {
     }
 }
 ```
-This is one other way to call super(message) in constructor!!
+
+(Another way, instead of overriding `getMessage()`, is to call `super(message)` in the constructor.)
 
 ```java
 public class CustomException extends RuntimeException{
@@ -196,14 +230,11 @@ public class UserController {
 }
 ```
 
-You need to create response Entity
+You need to create the ResponseEntity. Now the output:
 
-
-
-
-Now see the output:
-```
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-25T12:13:02.318+00:00",
   "status": 400,
@@ -211,15 +242,21 @@ Now see the output:
 }
 ```
 
-We need to put code in response entity!!
+We need to put the status code into the ResponseEntity ourselves.
 
-It passes to all 3 Resolver!!
+**Recap of what happened in the 500 case:** the exception passes through all 3 resolvers:
+- `ExceptionHandlerExceptionResolver` only resolves `@ControllerAdvice` / `@ExceptionHandler`, so it doesn't handle it.
+- It then goes to `ResponseStatusExceptionResolver`, which only handles `@ResponseStatus`.
+- Then it goes to the default one, which only handles predefined (Spring MVC) exceptions.
+- All 3 passed, so it goes to `DefaultErrorAttributes` (see the class below).
 
-ExceptionHandlerExceptionResolver resolves only ControllerAdvice and ExceptionHandler annotation so it will not handle and then it goes to ResponseStatusExceptionResolver it only handles ResponseStatus Annotation!! Then it goes to Default one!!
+---
 
-Default one handles pre defined exception and all 3 resolver passed so it goes to defaultErrorAttribute!! Default error attribute!! See default error attribute class
+## 5. DefaultErrorAttributes: the source code
 
-### DefaultErrorAttributes class (Spring source, by Yanming Zhou)
+### 5.1 The WebFlux version (by Yanming Zhou)
+
+> This snippet is from the **reactive** `org.springframework.boot.web.reactive.error.DefaultErrorAttributes` (it takes a `ServerRequest`). The servlet version (section 5.3) has the same `determineHttpStatus` logic.
 
 ```java
 public class DefaultErrorAttributes implements ErrorAttributes {
@@ -253,7 +290,9 @@ public class DefaultErrorAttributes implements ErrorAttributes {
     ...
 ```
 
-See comented line  it calls determine status and that is below set 500 as default status and rest of things are set here only!!
+See the commented line: it calls `determineHttpStatus`, shown below. That method **sets 500 as the default status**, and all the other details are set right here.
+
+### 5.2 determineHttpStatus
 
 ```java
 private HttpStatus determineHttpStatus(Throwable error, MergedAnnotation<ResponseStatus> responseStatusAnnotation) {
@@ -270,9 +309,9 @@ private HttpStatus determineHttpStatus(Throwable error, MergedAnnotation<Respons
 }
 ```
 
-So if no resolver handle error, then it put 500 as status and all other details is set!! If any resolver able to handle then it put just status and message!!
+So if no resolver handles the error, the status is **500** and all the other details are set. If a resolver handled it with `sendError(status, message)`, that status and message are used instead.
 
-### So, When we don't return ResponseEntity like below
+### 5.3 When we don't return a ResponseEntity
 
 ```java
 @RestController
@@ -287,16 +326,14 @@ public class UserController {
 }
 ```
 
-then in Exception scenario, exception passes through each Resolver like "ExceptionHandlerExceptionResolver", "ResponseStatusExceptionResolver" and "DefaultHandlerExceptionResolver" in sequence.
+Then, in an exception scenario, the exception passes through each resolver (`ExceptionHandlerExceptionResolver`, `ResponseStatusExceptionResolver` and `DefaultHandlerExceptionResolver`) in sequence.
 
-Each Resolver set the proper **status** and **message** in HTTP response for exceptions which they are taking care of.
-and
-NullPointerException and CustomException all the 3 Resolvers, do not understand, so Status and Message is not set.
+Each resolver sets the proper **status** and **message** in the HTTP response for the exceptions it takes care of. `NullPointerException` and `CustomException` are understood by none of the 3 resolvers, so no status or message is set.
 
-So, when control reaches to "DefaultErrorAttributes" class, it fills the values in HTTP Response with default values.
+So when control reaches `DefaultErrorAttributes`, it fills the HTTP response with **default values**:
 
 ```java
-// DefaultErrorAttributes
+// DefaultErrorAttributes (servlet version)
 @Override
 public Map<String, Object> getErrorAttributes(WebRequest webRequest, ErrorAttributeOptions options) {
     Map<String, Object> errorAttributes = getErrorAttributes(webRequest, options.isIncluded(Include.STACK_TRACE));
@@ -313,6 +350,7 @@ private Map<String, Object> getErrorAttributes(WebRequest webRequest, boolean in
     return errorAttributes;
 }
 
+// BasicErrorController (the /error endpoint)
 @RequestMapping
 public ResponseEntity<Map<String, Object>> error(HttpServletRequest request) {
     HttpStatus status = this.getStatus(request);
@@ -326,8 +364,10 @@ public ResponseEntity<Map<String, Object>> error(HttpServletRequest request) {
 ```
 
 Output:
-```
+
+```http
 500 Internal Server Error
+
 {
   "timestamp": "2024-10-22T16:41:41.887+00:00",
   "status": 500,
@@ -336,43 +376,38 @@ Output:
 }
 ```
 
-And that DefaultErrorAttribute put that in responseEntity!! For huge application we do not want to put every time try catch!!
+The error attributes end up in the ResponseEntity built by `BasicErrorController.error()`. For a big application we don't want to write try/catch everywhere, which is why we use the resolvers.
 
+---
 
+## 6. What is DefaultErrorAttributes, and where does it fit?
 
-### What is `DefaultErrorAttributes`?
-
-In Spring Boot, **`DefaultErrorAttributes`** is the default implementation of the **`ErrorAttributes`** interface. 
+In Spring Boot, **`DefaultErrorAttributes`** is the default implementation of the **`ErrorAttributes`** interface.
 
 It is responsible for **extracting, collecting, and assembling error details into a `Map<String, Object>`** that is returned in the response body whenever an unhandled exception or error occurs (typically rendered by `BasicErrorController` at the `/error` endpoint).
 
----
+### Where does it fit in the error-handling flow?
 
-### Where Does It Fit in the Error Handling Flow?
+![svg](<svgs/05-error-endpoint-basicerrorcontroller-flow.svg>)
 
-```mermaid
-flowchart TD
-    A["Client Request"] --> B["Controller"]
-    B -->|"Throws Exception"| C["HandlerExceptionResolver Chain"]
-    C -->|"1. @ExceptionHandler / @ControllerAdvice"| D{"Handled?"}
-    D -- "Yes" --> E["Custom Error Response"]
-    D -- "No" --> F["2. @ResponseStatus / ResponseStatusExceptionResolver"]
-    F -->|"Not Handled"| G["3. DefaultHandlerExceptionResolver"]
-    G -->|"Still Unhandled / Forwarded to /error"| H["BasicErrorController"]
-    H -->|"Calls getErrorAttributes"| I["DefaultErrorAttributes"]
-    I -->|"Returns Map of Error Details"| H
-    H --> J["JSON / HTML Error Response to Client"]
-```
+| Step | From | To | Condition |
+|---|---|---|---|
+| 1 | Client request | Controller | |
+| 2 | Controller | HandlerExceptionResolver chain | throws an exception |
+| 3 | chain | `@ExceptionHandler` / `@ControllerAdvice` handled? | **Yes** → custom error response |
+| 4 | | `@ResponseStatus` / `ResponseStatusExceptionResolver` | No |
+| 5 | | `DefaultHandlerExceptionResolver` | not handled |
+| 6 | | `BasicErrorController` | still unhandled / forwarded to `/error` |
+| 7 | `BasicErrorController` | `DefaultErrorAttributes` | calls `getErrorAttributes` → returns a map of error details |
+| 8 | `BasicErrorController` | client | JSON / HTML error response |
 
-1. If an exception isn't intercepted by `@ExceptionHandler` / `@ControllerAdvice`, Spring forwards the request to the global error mapping (`/error`).
+1. If an exception isn't intercepted by `@ExceptionHandler` / `@ControllerAdvice` (or another resolver), Spring forwards the request to the global error mapping (`/error`). A resolver that only calls `response.sendError(...)` also ends up there.
 2. Spring Boot's **`BasicErrorController`** handles this `/error` endpoint.
-3. Instead of hardcoding what fields to send back, `BasicErrorController` asks **`ErrorAttributes`** (implemented by **`DefaultErrorAttributes`**) to extract all metadata from the request.
+3. Instead of hard-coding which fields to send back, `BasicErrorController` asks **`ErrorAttributes`** (implemented by **`DefaultErrorAttributes`**) to extract all the metadata from the request.
 
----
+### What attributes does it provide?
 
-### What Attributes Does It Provide?
-
-By default, `DefaultErrorAttributes` constructs a map containing the following keys:
+By default, `DefaultErrorAttributes` constructs a map containing these keys:
 
 | Field | Description | Example |
 | :--- | :--- | :--- |
@@ -385,14 +420,10 @@ By default, `DefaultErrorAttributes` constructs a map containing the following k
 | `trace` | Stack trace *(disabled by default in production)* | `"java.lang.NullPointerException..."` |
 | `exception` | The class name of the root exception *(optional/configurable)* | `"com.example.UserNotFoundException"` |
 
----
+### Key methods in `DefaultErrorAttributes`
 
-### Key Methods in `DefaultErrorAttributes`
-
-- **`getError(WebRequest webRequest)`**: Retrieves the actual `Throwable` stored as a request attribute.
-- **`getErrorAttributes(WebRequest webRequest, ErrorAttributeOptions options)`**: The main entry point that builds the `Map<String, Object>` containing all error details based on what options (e.g., stack trace, message, binding errors) are enabled.
-
----
+- **`getError(WebRequest webRequest)`**: retrieves the actual `Throwable` stored as a request attribute.
+- **`getErrorAttributes(WebRequest webRequest, ErrorAttributeOptions options)`**: the main entry point that builds the `Map<String, Object>` with all error details, based on which options (stack trace, message, binding errors) are enabled.
 
 ### 1. Customizing via `application.properties` / `application.yml`
 
@@ -406,11 +437,9 @@ server.error.include-stacktrace=never        # never, always, on_param
 server.error.include-exception=false         # true, false
 ```
 
----
+### 2. Customizing via Java (extending `DefaultErrorAttributes`)
 
-### 2. Customizing via Java (Extending `DefaultErrorAttributes`)
-
-If you want to add custom fields (e.g., `company`, `traceId`, `serviceName`) to the default error response, you can extend `DefaultErrorAttributes` and register it as a `@Component`:
+If you want to add custom fields (e.g. `company`, `traceId`, `serviceName`) to the default error response, extend `DefaultErrorAttributes` and register it as a `@Component`:
 
 ```java
 import org.springframework.boot.web.error.ErrorAttributeOptions;
@@ -440,7 +469,8 @@ public class CustomErrorAttributes extends DefaultErrorAttributes {
 }
 ```
 
-#### Sample Custom Response:
+Sample custom response:
+
 ```json
 {
   "timestamp": "2026-08-31T05:57:06.318+00:00",
@@ -453,23 +483,23 @@ public class CustomErrorAttributes extends DefaultErrorAttributes {
 }
 ```
 
----
-
 ### Summary
 
-- **Role**: Extracting error metadata into a key-value map.
-- **Used by**: `BasicErrorController` to build the fallback `/error` JSON response.
-- **Extensible**: You can tweak it via `server.error.*` properties or override it by extending `DefaultErrorAttributes`.
+- **Role:** extracts error metadata into a key-value map.
+- **Used by:** `BasicErrorController`, to build the fallback `/error` JSON response.
+- **Extensible:** tweak it via `server.error.*` properties, or override it by extending `DefaultErrorAttributes`.
 
-### So, now question is: what exception does "ExceptionHandlerExceptionResolver", "ResponseStatusExceptionResolver" and "DefaultHandlerExceptionResolver" handles?
+**So now the question is: which exceptions do `ExceptionHandlerExceptionResolver`, `ResponseStatusExceptionResolver` and `DefaultHandlerExceptionResolver` handle?**
 
-## 1. ExceptionHandlerExceptionResolver
+---
 
-Responsible for handling below annotations:
-- @ExceptionHandler
-- @ControllerAdvice
+## 7. Resolver 1: ExceptionHandlerExceptionResolver
 
-**Controller level Exception handling:**
+Responsible for handling these annotations:
+- `@ExceptionHandler`
+- `@ControllerAdvice`
+
+**Controller-level exception handling:**
 
 ```java
 @RestController
@@ -490,16 +520,16 @@ public class UserController {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 UserID is missing
 ```
 
-It do all exceptions thrown by Controller!! need not worry about try catch!! 
+It handles the exceptions thrown by this controller's handler methods, so there's no need for try/catch. Whenever any method in the controller throws a `CustomException`, this `@ExceptionHandler` handles it, and we control the body.
 
-ExceptionHandler handles all exception in the controller if any one throws Custom Exception which ExceptionHandler handles!! We want our own body to be shown!!
-
-**Use-case just to show returning Error Response object instead of just message:**
+**Use case: returning an `ErrorResponse` object instead of just a message:**
 
 ```java
 public class ErrorResponse {
@@ -547,8 +577,10 @@ public class UserController {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-24T15:41:24.294+00:00",
   "status": 400,
@@ -556,9 +588,7 @@ Output:
 }
 ```
 
-
-
-**Use-case just to show multiple @ExceptionHandler in single Controller class:**
+**Use case: multiple `@ExceptionHandler`s in a single controller class:**
 
 ```java
 @RestController
@@ -589,23 +619,25 @@ public class UserController {
 }
 ```
 
-Same controller two exception handler!!
+The same controller has two exception handlers.
 
 Output for `/api/get-user`:
-```
+
+```http
 400 Bad Request
+
 UserID is missing
 ```
 
 Output for `/api/get-user-history`:
-```
+
+```http
 400 Bad Request
+
 inappropriate arguments passed
 ```
 
-This is also easy i guess!!
-
-**Use-case just to show 1 @ExceptionHandler handling multiple exceptions:**
+**Use case: one `@ExceptionHandler` handling multiple exceptions:**
 
 ```java
 @RestController
@@ -631,11 +663,11 @@ public class UserController {
 }
 ```
 
-In both customException and IllegalArgument both will give bad-request, also see as it handles two exceptions we put parameter as Exception the parent class of both the exceptions!!
+Both `CustomException` and `IllegalArgumentException` give bad request. Because it handles two exceptions, the parameter type is **`Exception`**, the common parent of both.
 
-Also it can take HttpServletRequest and HttpServletResponse as parameters too!! In any order we can pass the parameters!!
+A handler can also take `HttpServletRequest` and `HttpServletResponse` as parameters, **in any order**.
 
-**Use-case just to show @ExceptionHandler not returning ResponseEntity and let "DefaultErrorAttributes" to create the ResponseEntity.**
+**Use case: an `@ExceptionHandler` that doesn't return a ResponseEntity, letting `DefaultErrorAttributes` (via `/error`) create it:**
 
 ```java
 @RestController
@@ -661,16 +693,19 @@ public class UserController {
 }
 ```
 
-Without this DefaultErrorAttributes, filter out the message field in response.
+Without the property below, `DefaultErrorAttributes` filters out the `message` field in the response.
 
 application.properties:
-```
+
+```properties
 server.error.include-message=always
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-24T15:55:07.807+00:00",
   "status": 400,
@@ -680,16 +715,15 @@ Output:
 }
 ```
 
-In above ExceptionHandler we are not creating ResponseEntity we just send Exceptions!! Now first control goes to 1st resolver that will be able to handle it, when we goes to DefaultErrorAttribute, that will set everything in ResponseEntity!!
+In this handler we don't create a ResponseEntity; we only call `sendError`. The 1st resolver handles the exception, the container forwards to `/error`, and `BasicErrorController` + `DefaultErrorAttributes` build the ResponseEntity with that status and message.
 
+---
 
-DefaultErrorAttribute helps to add ResponseEntity!!
+## 8. Global exception handling (@ControllerAdvice)
 
-### Global Exception handling
-
-Problem with Controller level @ExceptionHandler is:
-- if multiple controller has the same type of Exceptions then same handling we might to do in multiple controller
-- which is nothing but a code duplication.
+The problem with controller-level `@ExceptionHandler`:
+- if multiple controllers have the same types of exceptions, we might do the same handling in multiple controllers,
+- which is just **code duplication**.
 
 ```java
 @ControllerAdvice
@@ -703,12 +737,18 @@ public class GlobalExceptionHandling {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 UserID is missing
 ```
 
-**What if, I provide both Controller level and Global level @ExceptionHandler, which one has more priority?**
+(`@RestControllerAdvice` = `@ControllerAdvice` + `@ResponseBody`, so you can return plain objects as JSON.)
+
+![svg](<svgs/06-exceptionhandler-priority.svg>)
+
+**What if I provide both controller-level and global-level `@ExceptionHandler`? Which one has priority?**
 
 ```java
 // Controller level
@@ -740,16 +780,18 @@ public class GlobalExceptionHandling {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 UserID is missing: from Controller ExceptionHandler
 ```
 
-Controller one will be given more priority!!
+The **controller-level handler is given priority**.
 
-**What if there are 2 handlers which can handle an exception, which one will be given priority:**
+**What if two handlers can handle an exception? Which one gets priority?**
 
-It always follow a hierarchy, from bottom to up (first look for exact match if not, check for its parent and so on...)
+It always follows the hierarchy **from bottom to top**: first look for an exact match; if there isn't one, check its parent, and so on.
 
 ```java
 // Global level with 2 handlers
@@ -768,15 +810,19 @@ public class GlobalExceptionHandling {
 }
 ```
 
-This we already know about global exception handler let see now!!
+`CustomException` goes to `handleCustomException` (exact match); any other `RuntimeException` goes to `handleRuntimeException`.
 
-Now let us see 2nd resolver!! it handles uncaught Exception annotated with ResponseStatus
+That covers the global exception handler. Now the 2nd resolver: it handles **uncaught exceptions annotated with `@ResponseStatus`**.
 
-## 2. ResponseStatusExceptionResolver
+---
 
-Handles Uncaught exception annotated with **@ResponseStatus** annotation.
+## 9. Resolver 2: ResponseStatusExceptionResolver
 
-**Use-case1: Used on an Exception class**
+Handles **uncaught** exceptions annotated with the **`@ResponseStatus`** annotation (and `ResponseStatusException`).
+
+![svg](<svgs/07-responsestatus-on-exception-class.svg>)
+
+**Use case 1: used on an exception class**
 
 ```java
 @RestController
@@ -802,8 +848,10 @@ public class CustomException extends RuntimeException {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-25T12:50:42.453+00:00",
   "status": 400,
@@ -813,9 +861,9 @@ Output:
 }
 ```
 
-Response status will be put as BAD_REQUEST!! Uncaught Exception as no ExceptionHandler for this!! As no ExceptionHandler so uncaught Exception is handled by 2nd resolver!!
+The response status is BAD_REQUEST. It's an **uncaught** exception (there's no `@ExceptionHandler` for it), so the 2nd resolver handles it. (The `message` shows because `server.error.include-message=always` is set.)
 
-**Custom Uncaught Exception with message as reason!!**
+**Custom uncaught exception with a `reason` as the message:**
 
 ```java
 @RestController
@@ -843,9 +891,13 @@ public class CustomException extends RuntimeException {
 }
 ```
 
+(With this constructor the controller would call `new CustomException(HttpStatus.BAD_REQUEST, "UserID is missing")`. The status from the annotation is what counts.)
+
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-25T13:03:50.574+00:00",
   "status": 400,
@@ -855,9 +907,17 @@ Output:
 }
 ```
 
-Use-case2: Used above on an @ExceptionHandler method**
+The `reason` replaces the exception message.
 
-Again *ResponseStatusExceptionResolver* handles Uncaught exception annotated with **@ResponseStatus** annotation but if used with **@ExceptionHandler** then it will not be handled by "*ResponseStatusExceptionResolver*", it will be handled by Spring request handling mechanism itself.
+> Without any annotation you can also throw `new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")`; resolver 2 handles that too.
+
+---
+
+## 10. @ResponseStatus on an @ExceptionHandler method: the internals
+
+**Use case 2: used on an `@ExceptionHandler` method**
+
+`ResponseStatusExceptionResolver` handles uncaught exceptions annotated with `@ResponseStatus`. But when `@ResponseStatus` is used **on an `@ExceptionHandler` method**, it's **not** handled by `ResponseStatusExceptionResolver`. It's handled by Spring's request-handling mechanism itself.
 
 ```java
 @RestController
@@ -890,8 +950,10 @@ public class CustomException extends RuntimeException {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-25T14:05:53.089+00:00",
   "status": 400,
@@ -901,11 +963,9 @@ Output:
 }
 ```
 
-Using both in handler!! see we are setting 3 different status!! But it will be resolved by resolver we think so at last resolver will handle ResponseStatus!! So bad_request and Invalid Request sent will be sent!!
+We're setting **3 different statuses** here (500 in the exception, 400 in the annotation, 403 in the ResponseEntity). We might think the resolvers decide and the last one handles `@ResponseStatus`, so BAD_REQUEST and "Invalid Request Sent" are sent.
 
-But see if it goes to 1st handler it creates ResponseEntity and send that back, it will not go to the 2nd handler!! But then how the output is coming as 400 why??**
-
-This is handled by spring flow!! see how!!
+**But the 1st resolver handles it, creates a ResponseEntity and sends that back; it never goes to the 2nd resolver. So how does the output end up as 400?** This is handled by the Spring flow:
 
 ```java
 protected ModelAndView doResolveHandlerMethodException(HttpServletRequest request,
@@ -947,7 +1007,7 @@ protected ModelAndView doResolveHandlerMethodException(HttpServletRequest reques
 }
 ```
 
-**ExceptionHandlerExceptionResolver.java** calls **ServletInvocableHandlerMethod.java**'s `invokeAndHandle` method, via `exceptionHandlerMethod.invokeAndHandle(webRequest, mavContainer, arguments);`
+**`ExceptionHandlerExceptionResolver.java`** calls **`ServletInvocableHandlerMethod.java`**'s `invokeAndHandle` method via `exceptionHandlerMethod.invokeAndHandle(webRequest, mavContainer, arguments);`
 
 ```java
 // ServletInvocableHandlerMethod.java
@@ -984,31 +1044,24 @@ public void invokeAndHandle(ServletWebRequest webRequest, ModelAndViewContainer 
 }
 ```
 
-So whatever you have set (`@ResponseStatus` on the handler method) is handled by this (`setResponseStatus(webRequest)`)!! Not by resolver!! So response is handled by spring framework!!
+So whatever you set with `@ResponseStatus` on the handler method is handled by `setResponseStatus(webRequest)`, **not by a resolver**. The response is handled by the Spring framework itself.
 
-One resolver is involved then other resolver will not be involved!!
+**Once one resolver is involved, the other resolvers are not involved.**
 
+Here is the step-by-step breakdown of why you get **`400 Bad Request`** instead of `403 Forbidden`, and why it doesn't go to the second resolver.
 
-Here is the step-by-step breakdown of why you get **`400 Bad Request`** instead of `403 Forbidden` or going to the second resolver.
+![svg](<svgs/08-responsestatus-reason-short-circuit.svg>)
 
----
-
-### 1. Why does it NOT go to the 2nd Resolver (`ResponseStatusExceptionResolver`)?
+### 10.1 Why does it NOT go to the 2nd resolver (`ResponseStatusExceptionResolver`)?
 
 Remember the chain sequence in `HandlerExceptionResolverComposite`:
 1. **1st:** `ExceptionHandlerExceptionResolver`
 2. **2nd:** `ResponseStatusExceptionResolver`
 3. **3rd:** `DefaultHandlerExceptionResolver`
 
-Because `CustomException.class` matched the `@ExceptionHandler(CustomException.class)` method, **Resolver #1 successfully claimed and handled the exception**. 
+Because `CustomException.class` matched the `@ExceptionHandler(CustomException.class)` method, **resolver #1 successfully claimed and handled the exception**. Once a resolver successfully processes an exception, the composite stops. **It never passes control to resolver #2.**
 
-Once a resolver successfully processes an exception, the composite stops. **It will never pass control to Resolver #2.**
-
----
-
-### 2. So why did `ResponseEntity` (403 Forbidden) get ignored?
-
-Here is what is happening inside the method execution:
+### 10.2 So why did the `ResponseEntity` (403 Forbidden) get ignored?
 
 ```java
 @ExceptionHandler(CustomException.class)
@@ -1018,9 +1071,7 @@ public ResponseEntity<Object> handleCustomException(CustomException e) {
 }
 ```
 
-When `ExceptionHandlerExceptionResolver` invokes this handler, it delegates to **`ServletInvocableHandlerMethod.java`**'s method `invokeAndHandle(...)`.
-
-Let’s look at the exact Spring internal code:
+When `ExceptionHandlerExceptionResolver` invokes this handler, it delegates to **`ServletInvocableHandlerMethod.java`**'s `invokeAndHandle(...)`. The exact Spring internal code, annotated:
 
 ```java
 // Inside ServletInvocableHandlerMethod.java
@@ -1053,21 +1104,17 @@ public void invokeAndHandle(ServletWebRequest webRequest, ModelAndViewContainer 
 }
 ```
 
----
+### 10.3 Step-by-step internal execution trace
 
-### 3. Step-by-Step Internal Execution Trace
+**Step 1: `invokeForRequest(...)`.** Spring executes your method:
 
-#### Step 1: `invokeForRequest(...)`
-Spring executes your method:
 ```java
 return new ResponseEntity<>("you are not authorized", HttpStatus.FORBIDDEN);
 ```
+
 `returnValue` now holds the `ResponseEntity` object (`403 FORBIDDEN`).
 
----
-
-#### Step 2: `setResponseStatus(webRequest)`
-Spring inspects the `@ResponseStatus` annotation on the method:
+**Step 2: `setResponseStatus(webRequest)`.** Spring inspects the `@ResponseStatus` annotation on the method:
 - Since **`reason = "Invalid Request Sent"`** is present (not empty), `setResponseStatus` calls the Servlet API directly:
   ```java
   response.sendError(HttpStatus.BAD_REQUEST.value(), "Invalid Request Sent");
@@ -1075,32 +1122,22 @@ Spring inspects the `@ResponseStatus` annotation on the method:
 - This sets the HTTP status to **`400`** and commits an error state on the response.
 - It also stores the string `"Invalid Request Sent"` in `this.responseStatusReason`.
 
----
+**Step 3: the short-circuit (`StringUtils.hasText(getResponseStatusReason())`).** Spring checks:
 
-#### Step 3: The Short-Circuit (`StringUtils.hasText(getResponseStatusReason())`)
-Spring checks:
 ```java
 else if (StringUtils.hasText(getResponseStatusReason())) {
     mavContainer.setRequestHandled(true);
     return;
 }
 ```
-Because `reason` is `"Invalid Request Sent"`, this condition evaluates to **`true`**!
 
-- It marks the request as handled: `mavContainer.setRequestHandled(true)`.
-- It executes **`return;`** immediately.
+Because `reason` is `"Invalid Request Sent"`, this condition is **`true`**:
+- it marks the request as handled: `mavContainer.setRequestHandled(true)`,
+- it executes **`return;`** immediately.
 
----
+**Step 4: `handleReturnValue(...)` is SKIPPED.** Because of that early `return;`, Spring **never executes** `this.returnValueHandlers.handleReturnValue(...)`. Your returned `ResponseEntity("you are not authorized", HttpStatus.FORBIDDEN)` is **completely dropped and ignored**.
 
-#### Step 4: `handleReturnValue(...)` is SKIPPED!
-Because of that early `return;`, Spring **never executes** `this.returnValueHandlers.handleReturnValue(...)`. 
-
-Your returned `ResponseEntity("you are not authorized", HttpStatus.FORBIDDEN)` is **completely dropped and ignored**.
-
----
-
-#### Step 5: Spring Boot Default Error Handling takes over
-Because `response.sendError(400, "Invalid Request Sent")` was called in Step 2, the servlet container forwards the request to `/error`, where `DefaultErrorAttributes` produces the final output:
+**Step 5: Spring Boot default error handling takes over.** Because `response.sendError(400, "Invalid Request Sent")` was called in step 2, the servlet container forwards the request to `/error`, where `DefaultErrorAttributes` produces the final output:
 
 ```json
 {
@@ -1112,18 +1149,18 @@ Because `response.sendError(400, "Invalid Request Sent")` was called in Step 2, 
 }
 ```
 
----
+### 🔍 Summary table: with `reason` vs without `reason`
 
-### 🔍 Summary Table: With `reason` vs Without `reason`
-
-| Case | Annotation on `@ExceptionHandler` | Return Value | Result | Why? |
+| Case | Annotation on `@ExceptionHandler` | Return value | Result | Why? |
 | :--- | :--- | :--- | :--- | :--- |
-| **With `reason`** | `@ResponseStatus(HttpStatus.BAD_REQUEST, reason = "Invalid...")` | `ResponseEntity(403)` | **`400 Bad Request`** | `reason` triggers `response.sendError(...)` & early `return`, skipping `ResponseEntity`. |
-| **Without `reason`** | `@ResponseStatus(HttpStatus.BAD_REQUEST)` *(no reason)* | `ResponseEntity(403)` | **`403 Forbidden`** | No early return occurs; `returnValueHandlers` writes the `ResponseEntity`, overriding the status to `403`. |
+| **With `reason`** | `@ResponseStatus(HttpStatus.BAD_REQUEST, reason = "Invalid...")` | `ResponseEntity(403)` | **`400 Bad Request`** | `reason` triggers `response.sendError(...)` and an early `return`, skipping the `ResponseEntity`. |
+| **Without `reason`** | `@ResponseStatus(HttpStatus.BAD_REQUEST)` *(no reason)* | `ResponseEntity(403)` | **`403 Forbidden`** | No early return; `returnValueHandlers` writes the `ResponseEntity`, overriding the status to `403`. |
 
-> **Best Practice Rule:** Never mix `@ResponseStatus(reason = "...")` with a returned `ResponseEntity` in an `@ExceptionHandler` method. Return a `ResponseEntity` directly or use `@ResponseStatus` on a `void` method, not both.
+> **Best-practice rule:** never mix `@ResponseStatus(reason = "...")` with a returned `ResponseEntity` in an `@ExceptionHandler` method. Return a `ResponseEntity` directly, or use `@ResponseStatus` on a `void` method, not both.
 
-**What if @ExceptionHandler method set Response status and message itself instead of returning the response entity:**
+### 10.4 What if the @ExceptionHandler sets the response status and message itself?
+
+![svg](<svgs/09-senderror-plus-responsestatus-conflict.svg>)
 
 ```java
 @RestController
@@ -1145,8 +1182,10 @@ public class UserController {
 ```
 
 Output:
-```
+
+```http
 500 Internal Server Error
+
 {
   "timestamp": "2024-10-25T14:08:14.390+00:00",
   "status": 500,
@@ -1156,15 +1195,11 @@ Output:
 }
 ```
 
-Its because, Response.sendError first set the status and message in response and do COMMIT.
+That's because `response.sendError` **first sets the status and message in the response and COMMITS it**. Then the method-level `@ResponseStatus` tries to do the same thing (`sendError(400, reason)`), and an exception occurs in the exception-handler resolution because we try to reset an already-committed status.
 
-2nd ResponseStatus method will try to do the same thing, and Exception will occur in ExceptionHandlerResolver class as we try to reset already committed status field.
+Here we're not returning a ResponseEntity; we're writing the status and message straight into the response. `CustomException` is caught by the 1st resolver, which sets FORBIDDEN and commits. Then, as per Spring, BAD_REQUEST is applied and committed again on a response that's already committed. You cannot commit twice, so the result is Internal Server Error.
 
-Here we are sending response not responseEntity!! we sending status ad message in response!! CustomException caught by 1st resolver it set Forbidden and committed and then as per spring it will set bad_request and then again it commits that we have already set so thats why it will give Internal server error!!! You cannot commit again!!
-
-So its advisable not to use together @ExceptionHandler and @ResponseStatus together to avoid confusion.
-
-But if you have to, use like below:
+So it's advisable **not to use `@ExceptionHandler` and `@ResponseStatus` together**, to avoid confusion. If you have to, use them like this:
 
 ```java
 @RestController
@@ -1186,8 +1221,10 @@ public class UserController {
 ```
 
 Output:
-```
+
+```http
 400 Bad Request
+
 {
   "timestamp": "2024-10-25T14:14:52.389+00:00",
   "status": 400,
@@ -1197,25 +1234,26 @@ Output:
 }
 ```
 
-Either handler set responseStatus or the Annotation, not both!! 3rd is default one
-
-## 3. DefaultHandlerExceptionResolver
-
-Handles Spring framework related exceptions only like MethodNotFound, NoResourceFound etc..
-
-### 📌 What is `DefaultHandlerExceptionResolver`?
-`DefaultHandlerExceptionResolver` is the **3rd and final built-in resolver** in the Spring MVC exception resolution chain executed by `HandlerExceptionResolverComposite`.
-
-If an exception occurs and:
-1. `ExceptionHandlerExceptionResolver` cannot resolve it (no `@ExceptionHandler` defined).
-2. `ResponseStatusExceptionResolver` cannot resolve it (no `@ResponseStatus` / `ResponseStatusException`).
-3. ➡️ Then **`DefaultHandlerExceptionResolver`** takes over.
-
-Its primary responsibility is to catch **Spring MVC framework-level standard exceptions** (such as routing issues, HTTP method mismatch, missing parameters, validation errors, malformed request bodies, etc.) and convert them into the appropriate **HTTP Status Codes** (RFC standards).
+**Either the handler sets the response status, or the annotation does, not both.** The 3rd resolver is the default one.
 
 ---
 
-### ⚙️ How it Works Internally
+## 11. Resolver 3: DefaultHandlerExceptionResolver
+
+Handles **Spring framework–related exceptions only**, like method not supported, `NoResourceFound`, etc.
+
+### 📌 What is `DefaultHandlerExceptionResolver`?
+
+`DefaultHandlerExceptionResolver` is the **3rd and final built-in resolver** in the Spring MVC exception-resolution chain run by `HandlerExceptionResolverComposite`.
+
+If an exception occurs and:
+1. `ExceptionHandlerExceptionResolver` cannot resolve it (no `@ExceptionHandler` defined),
+2. `ResponseStatusExceptionResolver` cannot resolve it (no `@ResponseStatus` / `ResponseStatusException`),
+3. ➡️ then **`DefaultHandlerExceptionResolver`** takes over.
+
+Its main responsibility is to catch **Spring MVC framework-level standard exceptions** (routing issues, HTTP method mismatch, missing parameters, validation errors, malformed request bodies, etc.) and convert them into the appropriate **HTTP status codes** (RFC standards).
+
+### ⚙️ How it works internally
 
 `DefaultHandlerExceptionResolver` extends `AbstractHandlerExceptionResolver` and implements `doResolveException(...)`:
 
@@ -1224,7 +1262,7 @@ Its primary responsibility is to catch **Spring MVC framework-level standard exc
 @Override
 @Nullable
 protected ModelAndView doResolveException(
-        HttpServletRequest request, HttpServletResponse response, 
+        HttpServletRequest request, HttpServletResponse response,
         @Nullable Object handler, Exception ex) {
 
     try {
@@ -1261,31 +1299,29 @@ protected ModelAndView doResolveException(
 }
 ```
 
-#### Key Highlights of its Execution:
-1. **`response.sendError(statusCode, message)`**: Inside handler methods, it calls `response.sendError(...)` setting the HTTP status (e.g., `405`, `400`, `415`, `404`).
-2. **Returns empty `new ModelAndView()`**: Returning an empty `ModelAndView` tells Spring: *"This exception has been handled; do not forward it to subsequent resolvers or treat it as an unhandled 500 server error."*
-3. **Sets Required Headers**: For example, on a `405 Method Not Allowed`, it automatically sets the `Allow` header with the supported HTTP methods (e.g., `Allow: GET, HEAD`).
+#### Key highlights of its execution
+1. **`response.sendError(statusCode, message)`**: inside the handler methods, it calls `response.sendError(...)` to set the HTTP status (e.g. `405`, `400`, `415`, `404`).
+2. **Returns an empty `new ModelAndView()`**: this tells Spring *"this exception has been handled; don't forward it to later resolvers or treat it as an unhandled 500 server error."* (Because `sendError` was called, the container still renders the body via `/error`.)
+3. **Sets required headers**: e.g. on a `405 Method Not Allowed` it automatically sets the `Allow` header with the supported HTTP methods (e.g. `Allow: GET, HEAD`).
 
----
+### 📋 Standard exceptions handled and their status codes
 
-### 📋 Standard Exceptions Handled & Mapped Status Codes
+![svg](<svgs/10-defaulthandlerexceptionresolver-mapping.svg>)
 
-| Standard Spring Exception | HTTP Status Code | Reason / When it occurs |
+| Standard Spring exception | HTTP status code | Reason / when it occurs |
 | :--- | :--- | :--- |
 | `HttpRequestMethodNotSupportedException` | **405 Method Not Allowed** | When a `POST` request is sent to a `@GetMapping` endpoint. |
 | `HttpMediaTypeNotSupportedException` | **415 Unsupported Media Type** | When sending `Content-Type: text/plain` to an endpoint expecting `application/json`. |
-| `HttpMediaTypeNotAcceptableException` | **406 Not Acceptable** | When client requests `Accept: application/xml` but the controller can only produce JSON. |
+| `HttpMediaTypeNotAcceptableException` | **406 Not Acceptable** | When the client requests `Accept: application/xml` but the controller can only produce JSON. |
 | `MissingPathVariableException` | **500 Internal Server Error** | Missing URI template variable in `@PathVariable`. |
 | `MissingServletRequestParameterException` | **400 Bad Request** | Required `@RequestParam` is missing in the query parameters. |
-| `TypeMismatchException` / `MethodArgumentTypeMismatchException` | **400 Bad Request** | Path variable / param type mismatch (e.g., sending `"abc"` for `int id`). |
+| `TypeMismatchException` / `MethodArgumentTypeMismatchException` | **400 Bad Request** | Path variable / param type mismatch (e.g. sending `"abc"` for `int id`). |
 | `HttpMessageNotReadableException` | **400 Bad Request** | Request body JSON is invalid / malformed JSON syntax. |
-| `MethodArgumentNotValidException` | **400 Bad Request** | Validation failed on `@Valid` / `@Validated` payload. |
-| `NoHandlerFoundException` / `NoResourceFoundException` | **404 Not Found** | No controller mapped to the requested URL path or static resource not found. |
+| `MethodArgumentNotValidException` | **400 Bad Request** | Validation failed on a `@Valid` / `@Validated` payload. |
+| `NoHandlerFoundException` / `NoResourceFoundException` | **404 Not Found** | No controller mapped to the requested URL path, or static resource not found. |
 | `AsyncRequestTimeoutException` | **503 Service Unavailable** | Asynchronous request processing timed out. |
 
----
-
-### 🧪 Practical Examples
+### 🧪 Practical examples
 
 #### Example 1: `HttpRequestMethodNotSupportedException` (405 Method Not Allowed)
 
@@ -1301,12 +1337,14 @@ public class UserController {
 }
 ```
 
-**Client Request:**
+**Client request:**
+
 ```http
 POST http://localhost:8080/api/users
 ```
 
-**Output Handled by `DefaultHandlerExceptionResolver`:**
+**Output handled by `DefaultHandlerExceptionResolver`:**
+
 ```http
 HTTP/1.1 405 Method Not Allowed
 Allow: GET
@@ -1320,8 +1358,6 @@ Content-Type: application/json
   "path": "/api/users"
 }
 ```
-
----
 
 #### Example 2: `HttpMessageNotReadableException` (400 Bad Request)
 
@@ -1337,7 +1373,8 @@ public class UserController {
 }
 ```
 
-**Client Request (Malformed JSON syntax - missing closing bracket):**
+**Client request (malformed JSON, missing closing bracket):**
+
 ```http
 POST http://localhost:8080/api/users
 Content-Type: application/json
@@ -1346,7 +1383,8 @@ Content-Type: application/json
   "name": "John"
 ```
 
-**Output Handled by `DefaultHandlerExceptionResolver`:**
+**Output handled by `DefaultHandlerExceptionResolver`:**
+
 ```http
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
@@ -1360,13 +1398,11 @@ Content-Type: application/json
 }
 ```
 
----
-
 ### 💡 Customizing `DefaultHandlerExceptionResolver` with `ResponseEntityExceptionHandler`
 
 When using `@ControllerAdvice`, Spring provides an abstract helper base class called **`ResponseEntityExceptionHandler`**.
 
-It contains pre-built `@ExceptionHandler` methods for all the exceptions handled by `DefaultHandlerExceptionResolver`, allowing you to override specific methods and customize the JSON error response body without re-writing boilerplate code:
+It contains pre-built `@ExceptionHandler` methods for all the exceptions handled by `DefaultHandlerExceptionResolver`. You override specific methods to customize the JSON error body without rewriting boilerplate code:
 
 ```java
 @ControllerAdvice
@@ -1375,11 +1411,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // Overriding standard Spring MVC exception handling
     @Override
     protected ResponseEntity<Object> handleHttpRequestMethodNotSupported(
-            HttpRequestMethodNotSupportedException ex, 
-            HttpHeaders headers, 
-            HttpStatusCode status, 
+            HttpRequestMethodNotSupportedException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
             WebRequest request) {
-        
+
         CustomErrorResponse customError = new CustomErrorResponse(
                 HttpStatus.METHOD_NOT_ALLOWED.value(),
                 "This HTTP method is not allowed on this endpoint. Supported: " + ex.getSupportedHttpMethods()
@@ -1388,3 +1424,63 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 }
 ```
+
+Because this is an `@ExceptionHandler` (resolver 1), these exceptions no longer reach resolver 3. In Spring 6 / Boot 3 the defaults return RFC 7807 **`ProblemDetail`** bodies (`spring.mvc.problemdetails.enabled=true` to use them globally).
+
+---
+
+## 12. Key points
+
+- Exception → `DispatcherServlet` → `HandlerExceptionResolverComposite` → **1. `ExceptionHandlerExceptionResolver`** (`@ExceptionHandler`, `@ControllerAdvice`) → **2. `ResponseStatusExceptionResolver`** (`@ResponseStatus`, `ResponseStatusException`) → **3. `DefaultHandlerExceptionResolver`** (Spring MVC exceptions). The first one that handles it wins.
+- Unhandled exception, or `sendError(...)` → forward to `/error` → `BasicErrorController` + `DefaultErrorAttributes` → default **500** if nothing set the status.
+- Whoever **creates the ResponseEntity** decides the status and body. A custom `status` field in your exception means nothing to Spring.
+- Priority: controller-level `@ExceptionHandler` > `@ControllerAdvice`; the most specific exception type wins.
+- `@ResponseStatus(reason)` on an `@ExceptionHandler` method → `sendError` + early return, so a returned `ResponseEntity` is ignored. Never mix them; and don't call `sendError` yourself plus use `@ResponseStatus` (double commit → 500).
+- Control the default error body with `server.error.include-message / include-binding-errors / include-stacktrace / include-exception`, or extend `DefaultErrorAttributes`.
+- Production pattern: one `@RestControllerAdvice` (optionally extending `ResponseEntityExceptionHandler`) with handlers for your business exceptions + a catch-all `Exception` → a clean, consistent `ErrorResponse` / `ProblemDetail`.
+
+---
+
+## 13. Interview questions
+
+**Q1. Walk through what Spring does when a controller throws an exception.**
+DispatcherServlet catches it and calls `HandlerExceptionResolverComposite`, which tries `ExceptionHandlerExceptionResolver`, then `ResponseStatusExceptionResolver`, then `DefaultHandlerExceptionResolver`. The first resolver returning a non-null `ModelAndView` stops the chain. If none handles it (or a resolver only called `sendError`), the container forwards to `/error`, where `BasicErrorController` builds the response using `DefaultErrorAttributes`.
+
+**Q2. I throw a custom exception with a 400 status field, but the client gets 500. Why?**
+Spring doesn't know about your field. No resolver handles the exception, so `/error` → `DefaultErrorAttributes.determineHttpStatus()` finds no `ResponseStatusException` and no `@ResponseStatus`, and falls back to 500. Fix it with an `@ExceptionHandler`, `@ResponseStatus` on the class, or by extending `ResponseStatusException`.
+
+**Q3. @ExceptionHandler vs @ControllerAdvice?**
+`@ExceptionHandler` methods inside a controller apply only to that controller. Put them in a `@ControllerAdvice` / `@RestControllerAdvice` class to apply them globally (optionally scoped by `basePackages`, `assignableTypes` or `annotations`).
+
+**Q4. Both a controller-level and a global handler match. Which runs?**
+The controller-level one. Among several matching handlers, the closest exception type in the hierarchy wins (exact class before parent classes). Among several advice classes, `@Order` / `Ordered` decides.
+
+**Q5. What does @ResponseStatus do on an exception class vs on a handler method?**
+On the exception class: when it's thrown uncaught, `ResponseStatusExceptionResolver` calls `sendError(status, reason or message)`. On an `@ExceptionHandler` method: `ServletInvocableHandlerMethod.setResponseStatus` applies it; with a `reason` it calls `sendError` and returns early, ignoring any returned body.
+
+**Q6. Why does `@ResponseStatus(BAD_REQUEST, reason="…")` + `return ResponseEntity(403)` give 400?**
+`setResponseStatus` calls `sendError(400, reason)`, then `invokeAndHandle` sees a non-empty reason, marks the request handled and returns before `handleReturnValue`. The `ResponseEntity` is never written, and `/error` renders the 400 body. Without a reason, the `ResponseEntity`'s 403 wins.
+
+**Q7. What is DefaultErrorAttributes, and how do you customize the error JSON?**
+It's the `ErrorAttributes` implementation that builds the map (`timestamp`, `status`, `error`, `message`, `path`, `errors`, `trace`, `exception`) used by `BasicErrorController`. Customize it with `server.error.include-*` properties, or a `@Component` that extends `DefaultErrorAttributes` and overrides `getErrorAttributes`.
+
+**Q8. Why is `message` missing from the default error response?**
+`server.error.include-message` defaults to `never` (so internal messages don't leak). Set it to `always` or `on_param` (`?message=true`), and likewise `include-binding-errors` for validation details.
+
+**Q9. Which exceptions does DefaultHandlerExceptionResolver handle?**
+Standard Spring MVC exceptions: 405 method not supported, 415/406 media type, 400 for missing parameters / type mismatch / unreadable body / validation failures, 404 no handler/resource, 503 async timeout, 500 missing path variable. It calls `sendError` and returns an empty `ModelAndView`.
+
+**Q10. What is ResponseEntityExceptionHandler for?**
+It's a base class for `@ControllerAdvice` with ready `@ExceptionHandler` methods for all those standard exceptions. Override `handleMethodArgumentNotValid`, `handleHttpRequestMethodNotSupported` etc. to return your own body, typically a `ProblemDetail` in Spring 6.
+
+**Q11. ResponseStatusException vs a custom exception annotated with @ResponseStatus?**
+`ResponseStatusException` is thrown with the status and reason at runtime (flexible, no new class). `@ResponseStatus` fixes the status per exception class (cleaner domain exceptions). Both are handled by `ResponseStatusExceptionResolver`. For a consistent API body, a global `@RestControllerAdvice` is usually preferred.
+
+**Q12. How do you handle validation errors (@Valid) nicely?**
+Catch `MethodArgumentNotValidException` (body) and `ConstraintViolationException` / `HandlerMethodValidationException` (params) in a `@RestControllerAdvice`, and map `getBindingResult().getFieldErrors()` to `{ field: message }` with status 400 (or a `ProblemDetail` with an `errors` property).
+
+**Q13. What happens to exceptions thrown in filters (e.g. Spring Security) or before DispatcherServlet?**
+`@ControllerAdvice` doesn't see them: resolvers only run inside DispatcherServlet. Filters handle them themselves (Security's `AuthenticationEntryPoint` / `AccessDeniedHandler`), or the container forwards to `/error`. To route them to your advice, delegate to `HandlerExceptionResolver` from the filter.
+
+**Q14. Should you expose stack traces or exception messages to clients?**
+No. Keep `include-stacktrace=never`, log the full exception server-side with a correlation id, and return a sanitized message. Messages can leak SQL, class names or internal state.

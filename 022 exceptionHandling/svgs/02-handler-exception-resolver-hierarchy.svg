@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520">
+  <rect width="1000" height="520" fill="#ffffff"/>
+  <text x="500.0" y="44.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="26" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">HandlerExceptionResolver hierarchy</text>
+  <rect x="370" y="85" width="260" height="60" rx="10" fill="#d0bfff"/>
+  <path d="M379.6,84.3 Q500.5,83.7 620.1,84.7 Q629.1,85.0 629.1,94.9 Q628.7,113.8 629.8,135.7 Q629.2,144.4 620.3,145.9 Q500.2,144.7 381.0,144.1 Q370.7,144.6 369.3,134.2 Q369.4,115.9 369.4,95.2 Q370.3,84.7 383.1,84.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M378.6,84.1 Q500.9,84.7 619.4,85.3 Q629.9,84.4 630.9,95.6 Q628.8,115.4 630.1,136.2 Q630.7,144.3 621.5,143.8 Q499.6,146.2 378.9,145.0 Q368.5,145.5 370.8,135.2 Q371.8,114.1 370.6,95.3 Q370.3,84.9 384.1,86.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="111.1" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">«interface»</text>
+  <text x="500.0" y="128.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">HandlerExceptionResolver</text>
+  <rect x="30" y="220" width="270" height="55" rx="10" fill="#ffec99"/>
+  <path d="M39.9,220.3 Q163.7,220.6 290.3,221.0 Q300.6,219.6 299.8,230.3 Q298.6,247.4 299.3,264.2 Q299.1,275.5 289.3,274.5 Q164.7,276.1 39.2,274.9 Q30.1,275.8 30.6,265.7 Q29.3,247.2 29.7,230.8 Q30.9,219.3 42.4,219.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39.1,220.0 Q165.4,218.9 288.4,219.7 Q299.6,220.2 301.4,230.6 Q300.1,248.1 300.6,263.6 Q301.3,275.9 291.2,276.0 Q164.5,274.5 38.7,275.4 Q28.6,273.6 29.1,263.9 Q29.2,245.4 28.4,228.9 Q28.7,219.6 41.5,221.2" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="165.0" y="244.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="11" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">HandlerExceptionResolverComposite</text>
+  <text x="165.0" y="258.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="11" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">(orchestrates the 3 resolvers)</text>
+  <rect x="365" y="220" width="270" height="55" rx="10" fill="#e9ecef"/>
+  <path d="M375.2,219.3 Q499.3,219.5 624.7,219.2 Q635.7,221.0 634.9,230.0 Q633.8,246.3 634.7,264.5 Q635.7,274.3 624.0,275.9 Q500.1,273.9 375.1,274.1 Q365.1,276.0 365.7,265.4 Q364.3,247.1 364.3,230.5 Q365.1,220.6 377.7,219.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M376.0,221.6 Q501.7,221.5 626.0,220.8 Q634.1,220.1 634.5,228.5 Q632.7,246.4 634.2,265.6 Q636.5,274.8 626.4,276.6 Q502.2,274.4 374.1,274.1 Q364.0,274.1 365.4,266.3 Q366.6,247.4 365.5,231.0 Q363.7,220.5 379.3,220.9" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="243.9" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">«abstract»</text>
+  <text x="500.0" y="259.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">AbstractHandlerExceptionResolver</text>
+  <rect x="700" y="220" width="270" height="55" rx="10" fill="#ffec99"/>
+  <path d="M710.5,220.0 Q834.0,220.9 959.7,220.6 Q970.9,219.8 969.8,230.9 Q970.7,246.5 969.3,264.3 Q970.8,275.6 959.3,275.7 Q836.4,275.5 709.7,275.1 Q699.3,274.0 700.9,265.3 Q700.1,248.8 699.9,230.7 Q700.7,219.4 712.5,219.6" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M709.2,220.3 Q833.8,219.6 958.8,221.3 Q969.5,219.9 970.3,231.3 Q969.6,249.5 970.0,265.1 Q970.1,273.5 959.8,274.0 Q832.6,276.4 709.0,274.9 Q700.7,275.2 699.4,265.1 Q700.3,248.9 698.7,230.2 Q699.2,219.3 713.9,220.0" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="835.0" y="243.9" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">DefaultErrorAttributes</text>
+  <text x="835.0" y="259.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">(builds the error body map)</text>
+  <rect x="30" y="370" width="300" height="55" rx="10" fill="#e9ecef"/>
+  <path d="M40.1,370.5 Q181.2,369.8 320.2,370.0 Q330.0,370.4 329.9,380.1 Q329.9,398.8 330.4,415.8 Q330.9,424.5 320.1,425.9 Q181.0,423.9 39.2,424.9 Q29.1,424.5 29.1,415.3 Q30.9,398.7 29.3,380.4 Q30.3,369.3 43.8,370.9" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39.1,371.4 Q179.5,369.9 321.6,371.1 Q328.9,369.8 330.0,379.5 Q328.5,396.6 330.7,413.5 Q330.2,424.8 318.5,424.5 Q180.6,425.1 38.6,426.6 Q30.9,426.5 28.7,414.2 Q27.8,398.8 29.3,378.8 Q29.8,371.3 44.0,369.2" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="180.0" y="394.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="11" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">«abstract»</text>
+  <text x="180.0" y="408.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="11" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">AbstractHandlerMethodExceptionResolver</text>
+  <rect x="30" y="455" width="300" height="45" rx="10" fill="#b2f2bb"/>
+  <path d="M39.3,455.8 Q180.2,455.6 319.2,454.1 Q330.4,454.9 329.1,465.9 Q330.4,478.4 329.2,490.7 Q329.1,500.7 319.9,499.7 Q180.2,501.3 39.5,499.3 Q30.1,499.5 29.2,489.3 Q28.7,476.6 29.6,464.6 Q30.5,454.6 43.0,454.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39.5,453.5 Q178.8,452.7 320.7,455.2 Q329.0,454.9 331.4,463.7 Q331.5,477.2 330.0,491.1 Q329.7,500.0 320.6,501.5 Q179.2,501.6 40.7,500.4 Q29.7,499.5 28.6,488.8 Q27.9,478.7 29.2,463.9 Q28.7,456.1 44.2,455.5" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="180.0" y="481.7" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">1. ExceptionHandlerExceptionResolver</text>
+  <rect x="365" y="370" width="270" height="55" rx="10" fill="#b2f2bb"/>
+  <path d="M374.6,369.5 Q499.4,369.9 624.3,369.9 Q634.5,370.9 635.9,380.1 Q634.2,398.9 634.6,414.7 Q634.0,424.8 624.9,425.0 Q499.1,425.0 374.0,424.5 Q364.2,424.8 364.1,414.0 Q364.4,396.7 365.2,380.1 Q365.5,370.3 378.4,370.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M374.6,369.4 Q502.3,368.3 625.7,370.5 Q633.5,371.1 636.3,380.4 Q636.1,399.0 633.8,415.1 Q635.0,426.1 626.0,426.0 Q500.4,426.9 375.6,425.6 Q364.1,423.5 363.8,414.6 Q363.1,399.1 365.2,380.4 Q365.4,370.6 378.0,368.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="401.7" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">2. ResponseStatusExceptionResolver</text>
+  <rect x="700" y="370" width="270" height="55" rx="10" fill="#b2f2bb"/>
+  <path d="M710.6,370.5 Q835.0,370.1 960.3,369.1 Q970.5,369.5 969.1,379.5 Q970.7,396.6 970.5,416.0 Q970.0,424.8 960.0,425.4 Q835.8,425.4 710.3,424.2 Q699.3,424.5 700.5,414.6 Q700.2,396.0 699.1,379.5 Q700.3,370.4 713.4,369.6" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M710.1,369.9 Q834.8,368.2 961.3,369.0 Q971.5,371.4 968.5,379.9 Q971.5,399.7 969.8,414.3 Q969.1,426.4 959.1,425.3 Q833.3,425.1 711.4,423.8 Q701.0,425.0 701.2,415.7 Q698.7,399.4 700.0,378.5 Q698.4,370.0 712.8,369.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="835.0" y="401.7" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">3. DefaultHandlerExceptionResolver</text>
+  <path d="M499.6,146.8 Q332.1,183.3 164.4,218.3" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M500.8,146.1 Q334.5,183.5 166.0,217.5" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M178.6,221.3 L165.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M176.1,209.4 L165.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.8,146.9 Q501.2,182.7 499.8,217.9" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.5,145.9 Q498.1,184.1 499.5,219.0" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M506.1,205.4 L500.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M493.9,205.4 L500.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.7,146.7 Q667.5,181.8 834.8,218.5" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M500.9,147.7 Q668.1,184.5 836.1,218.1" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M823.9,209.4 L835.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M821.4,221.3 L835.0,218.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M500.3,276.5 Q340.6,322.4 180.3,368.2" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.5,275.9 Q342.0,320.7 179.9,367.6" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M193.8,370.4 L180.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M190.5,358.7 L180.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.8,277.3 Q501.1,321.9 500.2,367.8" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M500.1,276.7 Q498.4,320.9 499.3,369.0" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M506.1,355.4 L500.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M493.9,355.4 L500.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M500.0,276.7 Q668.5,323.7 834.9,367.6" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M499.3,276.0 Q666.7,320.5 834.4,367.4" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M824.4,358.8 L835.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M821.2,370.6 L835.0,368.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M180.1,427.5 Q180.6,439.8 179.9,453.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M179.7,426.6 Q177.9,438.9 181.1,452.1" fill="none" stroke="#1e1e1e" stroke-width="0.77" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M186.1,440.4 L180.0,453.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M173.9,440.4 L180.0,453.0" fill="none" stroke="#1e1e1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="330.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#868e96" text-anchor="middle" font-weight="normal" xml:space="preserve">interface method: resolveException(…) → AbstractHandlerExceptionResolver calls doResolveException(…)</text>
+</svg>

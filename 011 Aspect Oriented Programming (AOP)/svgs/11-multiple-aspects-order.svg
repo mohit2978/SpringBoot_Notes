@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480">
+  <rect width="1000" height="480" fill="#ffffff"/>
+  <text x="500.0" y="44.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="26" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Multiple aspects on one method: @Order</text>
+  <text x="500.0" y="68.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#868e96" text-anchor="middle" font-weight="normal" xml:space="preserve">Lower number = higher priority = OUTERMOST layer</text>
+  <rect x="100" y="90" width="800" height="300" rx="20" fill="#ffd8a8"/>
+  <path d="M119.6,89.3 Q500.5,88.7 880.1,89.7 Q899.1,90.0 899.1,109.9 Q898.7,238.8 899.8,370.7 Q899.2,389.4 880.3,390.9 Q500.2,389.7 121.0,389.1 Q100.7,389.6 99.3,369.2 Q99.4,240.9 99.4,110.2 Q100.3,89.7 123.1,89.1" fill="none" stroke="#e8590c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M118.6,89.1 Q500.9,89.7 879.4,90.3 Q899.9,89.4 900.9,110.6 Q898.8,240.4 900.1,371.2 Q900.7,389.3 881.5,388.8 Q499.6,391.2 118.9,390.0 Q98.5,390.5 100.8,370.2 Q101.8,239.1 100.6,110.3 Q100.3,89.9 124.1,91.4" fill="none" stroke="#e8590c" stroke-width="0.8999999999999999" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="118.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Order(1) SecurityAspect</text>
+  <rect x="200" y="135" width="600" height="210" rx="18" fill="#ffec99"/>
+  <path d="M217.9,135.3 Q498.7,135.6 782.3,136.0 Q800.6,134.6 799.8,153.3 Q798.6,239.9 799.3,326.2 Q799.1,345.5 781.3,344.5 Q499.7,346.1 217.2,344.9 Q200.1,345.8 200.6,327.7 Q199.3,239.7 199.7,153.8 Q200.9,134.3 220.4,134.5" fill="none" stroke="#1e1e1e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M217.1,135.0 Q500.4,133.9 780.4,134.7 Q799.6,135.2 801.4,153.6 Q800.1,240.6 800.6,325.6 Q801.3,345.9 783.2,346.0 Q499.5,344.5 216.7,345.4 Q198.6,343.6 199.1,325.9 Q199.2,237.9 198.4,151.9 Q198.7,134.6 219.5,136.2" fill="none" stroke="#1e1e1e" stroke-width="0.8999999999999999" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="162.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Order(2) LoggingAspect</text>
+  <rect x="330" y="190" width="340" height="110" rx="14" fill="#b2f2bb"/>
+  <path d="M344.2,189.3 Q499.3,189.5 655.7,189.2 Q670.7,191.0 669.9,204.0 Q668.8,243.8 669.7,285.5 Q670.7,299.3 655.0,300.9 Q500.1,298.9 344.1,299.1 Q330.1,301.0 330.7,286.4 Q329.3,244.6 329.3,204.5 Q330.1,190.6 346.7,189.4" fill="none" stroke="#1e1e1e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M345.0,191.6 Q501.7,191.5 657.0,190.8 Q669.1,190.1 669.5,202.5 Q667.7,243.9 669.2,286.6 Q671.5,299.8 657.4,301.6 Q502.2,299.4 343.1,299.1 Q329.0,299.1 330.4,287.3 Q331.6,244.9 330.5,205.0 Q328.7,190.5 348.3,190.9" fill="none" stroke="#1e1e1e" stroke-width="0.8999999999999999" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="250.6" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">target method</text>
+  <path d="M30.3,230.0 Q178.2,230.7 327.8,230.4" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M31.1,229.8 Q178.5,232.1 328.5,229.2" fill="none" stroke="#1971c2" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M315.4,223.9 L328.0,230.0" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M315.4,236.1 L328.0,230.0" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="179.0" y="224.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#1971c2" text-anchor="middle" font-weight="normal" paint-order="stroke" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" xml:space="preserve">in: Security → Logging</text>
+  <path d="M671.6,269.6 Q822.0,270.7 969.6,270.4" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M673.2,270.4 Q820.3,270.2 969.1,268.8" fill="none" stroke="#2f9e44" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M957.4,263.9 L970.0,270.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M957.4,276.1 L970.0,270.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="821.0" y="264.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#2f9e44" text-anchor="middle" font-weight="normal" paint-order="stroke" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" xml:space="preserve">out: Logging → Security</text>
+  <text x="500.0" y="425.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Before-advice: 1 runs first.   After-advice: 1 runs LAST (it wraps everything).</text>
+  <text x="500.0" y="450.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="12" fill="#868e96" text-anchor="middle" font-weight="normal" xml:space="preserve">Without @Order the order between different aspects is undefined.</text>
+</svg>

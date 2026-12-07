@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560">
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="500.0" y="44.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="26" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Selecting only some fields: Object[] vs constructor DTO</text>
+  <rect x="30" y="90" width="940" height="50" rx="10" fill="#a5d8ff"/>
+  <path d="M39.6,89.3 Q500.5,88.7 960.1,89.7 Q969.1,90.0 969.1,99.9 Q968.7,113.8 969.8,130.7 Q969.2,139.4 960.3,140.9 Q500.2,139.7 41.0,139.1 Q30.7,139.6 29.3,129.2 Q29.4,115.9 29.4,100.2 Q30.3,89.7 43.1,89.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38.6,89.1 Q500.9,89.7 959.4,90.3 Q969.9,89.4 970.9,100.6 Q968.8,115.4 970.1,131.2 Q970.7,139.3 961.5,138.8 Q499.6,141.2 38.9,140.0 Q28.5,140.5 30.8,130.2 Q31.8,114.1 30.6,100.3 Q30.3,89.9 44.1,91.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="119.5" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="13" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">… ud.name, ad.country FROM UserDetails ud JOIN ud.userAddress ad WHERE ud.name = :userFirstName</text>
+  <rect x="30" y="180" width="455" height="250" rx="10" fill="#ffd8a8"/>
+  <path d="M39.9,180.3 Q256.2,180.6 475.3,181.0 Q485.6,179.6 484.8,190.3 Q483.6,304.9 484.3,419.2 Q484.1,430.5 474.3,429.5 Q257.2,431.1 39.2,429.9 Q30.1,430.8 30.6,420.7 Q29.3,304.7 29.7,190.8 Q30.9,179.3 42.4,179.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39.1,180.0 Q257.9,178.9 473.4,179.7 Q484.6,180.2 486.4,190.6 Q485.1,305.6 485.6,418.6 Q486.3,430.9 476.2,431.0 Q257.0,429.5 38.7,430.4 Q28.6,428.6 29.1,418.9 Q29.2,302.9 28.4,188.9 Q28.7,179.6 41.5,181.2" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="257.5" y="246.8" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">List&lt;Object[]&gt;</text>
+  <text x="257.5" y="262.4" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve"></text>
+  <text x="257.5" y="278.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">for (Object[] val : dbOutput) {</text>
+  <text x="257.5" y="293.6" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">  String userName = (String) val[0];</text>
+  <text x="257.5" y="309.2" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">  String country  = (String) val[1];</text>
+  <text x="257.5" y="324.8" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">  output.add(new UserDTO(userName, country));</text>
+  <text x="257.5" y="340.4" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">}</text>
+  <text x="257.5" y="356.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve"></text>
+  <text x="257.5" y="371.6" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">manual casting by index (fragile)</text>
+  <rect x="515" y="180" width="455" height="250" rx="10" fill="#b2f2bb"/>
+  <path d="M525.2,179.3 Q741.8,179.5 959.7,179.2 Q970.7,181.0 969.9,190.0 Q968.8,303.8 969.7,419.5 Q970.7,429.3 959.0,430.9 Q742.6,428.9 525.1,429.1 Q515.1,431.0 515.7,420.4 Q514.3,304.6 514.3,190.5 Q515.1,180.6 527.7,179.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M526.0,181.6 Q744.2,181.5 961.0,180.8 Q969.1,180.1 969.5,188.5 Q967.7,303.9 969.2,420.6 Q971.5,429.8 961.4,431.6 Q744.7,429.4 524.1,429.1 Q514.0,429.1 515.4,421.3 Q516.6,304.9 515.5,191.0 Q513.7,180.5 529.3,180.9" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="742.5" y="254.6" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">SELECT new</text>
+  <text x="742.5" y="270.2" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve"> com.conceptandcoding.learningspringboot</text>
+  <text x="742.5" y="285.8" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">   .jpa.DTO.UserDTO(ud.name, ad.country)</text>
+  <text x="742.5" y="301.4" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">FROM …</text>
+  <text x="742.5" y="317.0" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve"></text>
+  <text x="742.5" y="332.6" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">List&lt;UserDTO&gt;  ← built directly by JPA</text>
+  <text x="742.5" y="348.2" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">(fully-qualified class name + a matching</text>
+  <text x="742.5" y="363.8" font-family="'Cascadia Code', Consolas, 'Courier New', monospace" font-size="12" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve"> constructor are required)</text>
+  <path d="M300.3,140.0 Q277.7,159.7 256.8,178.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M301.1,139.8 Q278.0,161.1 257.5,177.2" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M270.5,174.2 L257.0,178.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M262.4,165.1 L257.0,178.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M699.6,139.6 Q722.0,159.7 741.6,178.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M701.2,140.4 Q720.3,159.2 741.1,176.8" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M736.7,165.0 L742.0,178.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M728.6,174.1 L742.0,178.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500.0" y="480.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#6741d9" text-anchor="middle" font-weight="normal" xml:space="preserve">Both fetch only 2 columns instead of whole entities. Spring Data also supports interface projections:</text>
+  <text x="500.0" y="496.9" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="13" fill="#6741d9" text-anchor="middle" font-weight="normal" xml:space="preserve">interface UserView { String getName(); }  →  List&lt;UserView&gt; findByName(String name);</text>
+</svg>

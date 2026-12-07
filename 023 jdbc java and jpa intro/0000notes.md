@@ -8,12 +8,9 @@
 
 Think of JDBC as a **universal translator** between your Java code and the database.
 
-```
-┌──────────────┐        JDBC API        ┌──────────────┐
-│  Java Code   │ ◄────────────────────► │   Database   │
-│  (your app)  │    (java.sql.*)        │  (MySQL etc) │
-└──────────────┘                        └──────────────┘
-```
+![svg](<svgs/01-what-is-jdbc.svg>)
+
+**Java code (your app)** ⇄ **JDBC API** (`java.sql.*`) ⇄ **Database** (MySQL etc.). The vendor's **Driver** sits between the JDBC API and the database and speaks the database's native protocol.
 
 ### Why do we need it?
 
@@ -42,14 +39,13 @@ A **Connection** (`java.sql.Connection`) is an **active, open session** between 
 
 ### What happens behind the scenes when you open a connection?
 
-```
-Step 1:  Your code calls DriverManager.getConnection(url, user, password)
-Step 2:  DriverManager looks at the URL and finds the matching Driver
-         (e.g. "jdbc:mysql://..." → MySQL Driver)
-Step 3:  The Driver opens a TCP/IP socket to the database server
-Step 4:  Authentication happens (username + password)
-Step 5:  A Connection object is returned — you now have a live link
-```
+![svg](<svgs/02-opening-a-connection.svg>)
+
+1. Your code calls `DriverManager.getConnection(url, user, password)`.
+2. `DriverManager` looks at the URL and finds the matching Driver (e.g. `"jdbc:mysql://..."` → MySQL Driver).
+3. The Driver opens a **TCP/IP socket** to the database server.
+4. **Authentication** happens (username + password).
+5. A `Connection` object is returned: you now have a live link.
 
 > **Analogy**: A Connection is like a **phone call**. You dial (getConnection), the other side picks up (authentication), and now you can talk (send SQL). When you are done, you hang up (connection.close()).
 
@@ -66,22 +62,20 @@ Step 5:  A Connection object is returned — you now have a live link
 
 ### For a SELECT query:
 
-```
-1. Get a Connection
-2. Create a Statement or PreparedStatement from the Connection
-3. Execute the query → database processes it and returns rows
-4. Iterate over the ResultSet (cursor-based, row by row)
-5. Close ResultSet, Statement, Connection (in reverse order)
-```
+![svg](<svgs/03-select-vs-update-lifecycle.svg>)
+
+1. Get a Connection.
+2. Create a `Statement` or `PreparedStatement` from the Connection.
+3. Execute the query → the database processes it and returns rows.
+4. Iterate over the `ResultSet` (cursor-based, row by row).
+5. Close ResultSet, Statement, Connection (in reverse order; try-with-resources does this for you).
 
 ### For INSERT / UPDATE / DELETE:
 
-```
-1. Get a Connection
-2. Create a PreparedStatement
-3. Call executeUpdate() → returns an int (number of rows affected)
-4. Close Statement, Connection
-```
+1. Get a Connection.
+2. Create a `PreparedStatement`.
+3. Call `executeUpdate()` → returns an `int` (number of rows affected).
+4. Close Statement, Connection.
 
 ---
 
@@ -232,39 +226,16 @@ public class JdbcDemo {
 
 ### 5.3 How the program flows
 
-```
-  ┌──────────────────────────────────────────────────────────────────┐
-  │                         JdbcDemo.main()                         │
-  └─────────────────────────────┬────────────────────────────────────┘
-                                │
-                                ▼
-                DriverManager.getConnection(url, user, pwd)
-                                │
-                   ┌────────────┴────────────┐
-                   │  MySQL Driver found     │
-                   │  TCP socket opened      │
-                   │  Authentication done    │
-                   └────────────┬────────────┘
-                                │
-                                ▼
-                    Connection object returned
-                                │
-           ┌────────────────────┼─────────────────────┐
-           ▼                    ▼                      ▼
-     createStatement()   prepareStatement(sql)   prepareStatement(sql)
-           │                    │                      │
-           ▼                    ▼                      ▼
-     execute(DDL)        executeUpdate()         executeQuery()
-     (CREATE TABLE)      (INSERT/UPDATE/         (SELECT → ResultSet)
-                          DELETE → int)                │
-                                                       ▼
-                                                 rs.next() loop
-                                                 (read row by row)
-                                                       │
-                                                       ▼
-                                              connection.close()
-                                           (TCP socket closed)
-```
+![svg](<svgs/04-jdbc-program-flow.svg>)
+
+1. `JdbcDemo.main()` starts.
+2. `DriverManager.getConnection(url, user, pwd)` → the MySQL Driver is found, a TCP socket is opened, authentication is done.
+3. A `Connection` object is returned.
+4. From the connection, three paths:
+   - `createStatement()` → `execute(DDL)` (CREATE TABLE),
+   - `prepareStatement(sql)` → `executeUpdate()` (INSERT/UPDATE/DELETE → int),
+   - `prepareStatement(sql)` → `executeQuery()` (SELECT → `ResultSet`) → `rs.next()` loop (read row by row).
+5. `connection.close()` (TCP socket closed).
 
 ---
 
@@ -343,21 +314,12 @@ JPA is a **specification** (a set of interfaces and annotations) that defines ho
 
 JPA is the **specification** (interfaces + annotations). Hibernate is the **implementation** (actual working code). Here's a clear breakdown with code examples:
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                     JPA (Specification)                          │
-│                                                                  │
-│   "I DEFINE the rules — what methods exist, what annotations     │
-│    mean, what behavior should happen. I am just interfaces."     │
-│                                                                  │
-├──────────────────────────────────────────────────────────────────┤
-│                  HIBERNATE (Implementation)                      │
-│                                                                  │
-│   "I IMPLEMENT those rules — I write the actual code that        │
-│    makes @Entity, EntityManager, JPQL etc. actually work."       │
-│                                                                  │
-└──────────────────────────────────────────────────────────────────┘
-```
+![svg](<svgs/05-jpa-spec-vs-hibernate-impl.svg>)
+
+| | Role | In its own words |
+|---|---|---|
+| **JPA** (specification) | interfaces + annotations (`jakarta.persistence`) | *"I DEFINE the rules: what methods exist, what annotations mean, what behaviour should happen. I am just interfaces."* |
+| **Hibernate** (implementation) | actual working code | *"I IMPLEMENT those rules: I write the actual code that makes `@Entity`, `EntityManager`, JPQL etc. actually work."* |
 
 #### JPA Interface Methods → Hibernate's Implementation (Under the Hood)
 
@@ -368,9 +330,7 @@ JPA defines **interfaces with method signatures** — it says "these methods MUS
 **1. `EntityManagerFactory` (JPA) → implemented by `SessionFactoryImpl` (Hibernate)**
 
 ```java
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  JPA defines this INTERFACE (no code, just method signatures) ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- JPA defines this INTERFACE (no code, just method signatures) ----
 
 package jakarta.persistence;
 
@@ -381,9 +341,7 @@ public interface EntityManagerFactory {
     // ... more methods
 }
 
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  HIBERNATE implements this interface with REAL CODE           ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- HIBERNATE implements this interface with REAL CODE ----
 
 package org.hibernate.internal;
 
@@ -415,9 +373,7 @@ public class SessionFactoryImpl implements EntityManagerFactory {
 This is the **most important** interface — all your CRUD operations go through here:
 
 ```java
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  JPA defines this INTERFACE                                   ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- JPA defines this INTERFACE ----
 
 package jakarta.persistence;
 
@@ -436,9 +392,7 @@ public interface EntityManager {
 Now here's how **Hibernate implements each method** using JDBC internally:
 
 ```java
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  HIBERNATE's SessionImpl — the REAL CODE behind EntityManager ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- HIBERNATE's SessionImpl — the REAL CODE behind EntityManager ----
 
 package org.hibernate.internal;
 
@@ -558,9 +512,7 @@ public class SessionImpl implements EntityManager {
 **3. `EntityTransaction` (JPA) → implemented by `TransactionImpl` (Hibernate)**
 
 ```java
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  JPA defines this INTERFACE                                   ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- JPA defines this INTERFACE ----
 
 package jakarta.persistence;
 
@@ -571,9 +523,7 @@ public interface EntityTransaction {
     boolean isActive(); // is transaction running?
 }
 
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  HIBERNATE implements it — maps directly to JDBC transactions ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- HIBERNATE implements it — maps directly to JDBC transactions ----
 
 package org.hibernate.internal;
 
@@ -605,9 +555,7 @@ public class TransactionImpl implements EntityTransaction {
 **4. `Query` (JPA) → implemented by `QueryImpl` (Hibernate)**
 
 ```java
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  JPA defines this INTERFACE                                   ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- JPA defines this INTERFACE ----
 
 package jakarta.persistence;
 
@@ -618,9 +566,7 @@ public interface TypedQuery<T> {
     int executeUpdate();                // execute UPDATE/DELETE
 }
 
-// ╔═══════════════════════════════════════════════════════════════╗
-// ║  HIBERNATE implements it                                      ║
-// ╚═══════════════════════════════════════════════════════════════╝
+// ---- HIBERNATE implements it ----
 
 package org.hibernate.query.internal;
 
@@ -664,30 +610,21 @@ public class QueryImpl<T> implements TypedQuery<T> {
 
 #### The Complete Picture — JPA Interface → Hibernate Class → JDBC Method
 
-```
-┌─────────────────────────┬──────────────────────────┬──────────────────────────────┐
-│     JPA Interface       │   Hibernate Implements   │    JDBC Used Internally      │
-├─────────────────────────┼──────────────────────────┼──────────────────────────────┤
-│ EntityManagerFactory    │ SessionFactoryImpl       │ ConnectionProvider (pool)    │
-│   .createEntityManager()│   .openSession()         │   .getConnection()           │
-├─────────────────────────┼──────────────────────────┼──────────────────────────────┤
-│ EntityManager           │ SessionImpl              │ Connection                   │
-│   .persist(entity)      │   .save(entity)          │   PreparedStatement          │
-│   .find(Class, id)      │   .get(Class, id)        │   .executeQuery() → ResultSet│
-│   .merge(entity)        │   .update(entity)        │   .executeUpdate()           │
-│   .remove(entity)       │   .delete(entity)        │   .executeUpdate()           │
-├─────────────────────────┼──────────────────────────┼──────────────────────────────┤
-│ EntityTransaction       │ TransactionImpl          │ Connection                   │
-│   .begin()              │   .begin()               │   .setAutoCommit(false)      │
-│   .commit()             │   .commit()              │   .commit()                  │
-│   .rollback()           │   .rollback()            │   .rollback()                │
-├─────────────────────────┼──────────────────────────┼──────────────────────────────┤
-│ TypedQuery<T>           │ QueryImpl<T>             │ PreparedStatement            │
-│   .setParameter(n, v)   │   stores params          │   .setObject(index, value)   │
-│   .getResultList()      │   JPQL → SQL translator  │   .executeQuery() → ResultSet│
-│   .executeUpdate()      │   generates DML SQL      │   .executeUpdate()           │
-└─────────────────────────┴──────────────────────────┴──────────────────────────────┘
-```
+![svg](<svgs/06-jpa-hibernate-jdbc-mapping.svg>)
+
+| JPA interface | Hibernate implements | JDBC used internally |
+|---|---|---|
+| `EntityManagerFactory.createEntityManager()` | `SessionFactoryImpl.openSession()` | `ConnectionProvider` (pool) `.getConnection()` |
+| `EntityManager.persist(entity)` | `SessionImpl.persist(entity)` (legacy Hibernate API: `save()`) | `Connection` → `PreparedStatement.executeUpdate()` |
+| `EntityManager.find(Class, id)` | `SessionImpl.find(Class, id)` (legacy: `get()`) | `PreparedStatement.executeQuery()` → `ResultSet` |
+| `EntityManager.merge(entity)` | `SessionImpl.merge(entity)` (legacy: `update()`) | `PreparedStatement.executeUpdate()` |
+| `EntityManager.remove(entity)` | `SessionImpl.remove(entity)` (legacy: `delete()`) | `PreparedStatement.executeUpdate()` |
+| `EntityTransaction.begin()` / `.commit()` / `.rollback()` | `TransactionImpl` | `Connection.setAutoCommit(false)` / `.commit()` / `.rollback()` |
+| `TypedQuery<T>.setParameter(n, v)` | `QueryImpl<T>` stores params | `PreparedStatement.setObject(index, value)` |
+| `TypedQuery<T>.getResultList()` | JPQL → SQL translator | `PreparedStatement.executeQuery()` → `ResultSet` |
+| `Query.executeUpdate()` | generates DML SQL | `PreparedStatement.executeUpdate()` |
+
+> In Hibernate 6, `Session` extends `EntityManager`, so `SessionImpl` implements `persist/find/merge/remove` directly. The old `save/get/update/delete` methods are Hibernate's legacy, now deprecated API.
 
 > **In simple words**: JPA says **"what"** (persist, find, merge, remove). Hibernate decides **"how"** (generate SQL, use PreparedStatement, map ResultSet). JDBC does the **"actual work"** (send bytes over TCP to the database).
 
@@ -952,42 +889,15 @@ public class Student { ... }
 
 ### The Layered Architecture
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    YOUR CODE                            │
-│              studentRepository.findAll()                │
-└─────────────────────┬───────────────────────────────────┘
-                      │  calls
-                      ▼
-┌─────────────────────────────────────────────────────────┐
-│              SPRING DATA JPA                            │
-│    (auto-generates implementation of your Repository    │
-│     interface at runtime — you write ZERO SQL!)         │
-└─────────────────────┬───────────────────────────────────┘
-                      │  delegates to
-                      ▼
-┌─────────────────────────────────────────────────────────┐
-│                 JPA (Hibernate)                         │
-│    - EntityManager manages entities                     │
-│    - Translates method calls → JPQL → SQL               │
-│    - First-level cache (don't hit DB twice for same id) │
-│    - Dirty checking (auto-detect changes, auto-UPDATE)  │
-└─────────────────────┬───────────────────────────────────┘
-                      │  uses internally
-                      ▼
-┌─────────────────────────────────────────────────────────┐
-│                      JDBC                               │
-│    - Connection, PreparedStatement, ResultSet           │
-│    - Hibernate generates SQL and executes it via JDBC   │
-│    - Connection pooling via HikariCP (default)          │
-└─────────────────────┬───────────────────────────────────┘
-                      │  talks to
-                      ▼
-┌─────────────────────────────────────────────────────────┐
-│                    DATABASE                             │
-│              (MySQL / PostgreSQL / H2)                  │
-└─────────────────────────────────────────────────────────┘
-```
+![svg](<svgs/07-spring-data-jpa-layers.svg>)
+
+| Layer | What it does | Next step |
+|---|---|---|
+| **Your code** | `studentRepository.findAll()` | *calls* ↓ |
+| **Spring Data JPA** | auto-generates the implementation of your Repository interface at runtime: you write ZERO SQL | *delegates to* ↓ |
+| **JPA (Hibernate)** | EntityManager manages entities; translates method calls → JPQL → SQL; first-level cache (doesn't hit the DB twice for the same id); dirty checking (auto-detects changes, auto-UPDATE) | *uses internally* ↓ |
+| **JDBC** | Connection, PreparedStatement, ResultSet; Hibernate generates SQL and executes it via JDBC; connection pooling via HikariCP (default) | *talks to* ↓ |
+| **Database** | MySQL / PostgreSQL / H2 | |
 
 > **Key insight**: Spring Data JPA → calls Hibernate (JPA) → which internally uses **JDBC** to talk to the database. **JDBC is always at the bottom!**
 
@@ -1176,31 +1086,26 @@ public class StudentRunner implements CommandLineRunner {
 
 When you call `studentRepository.save(student)`, here's what happens **under the hood**:
 
-```
-1. Spring Data JPA calls → Hibernate's EntityManager.persist(student)
+![svg](<svgs/08-save-under-the-hood.svg>)
 
-2. Hibernate checks its first-level cache
-   → Is this entity already tracked? If yes, just mark as dirty.
-   → If no, generate INSERT SQL.
-
-3. Hibernate generates SQL:
-   INSERT INTO students (name, email, marks) VALUES (?, ?, ?)
-
-4. Hibernate gets a Connection from HikariCP connection pool
-   (NOT DriverManager — pool reuses existing connections!)
-
+1. Spring Data JPA calls → Hibernate's `EntityManager.persist(student)` (for a new entity; an existing one goes through `merge()`).
+2. Hibernate checks its first-level cache:
+   - Is this entity already tracked? If yes, just mark it as dirty.
+   - If no, generate INSERT SQL.
+3. Hibernate generates SQL: `INSERT INTO students (name, email, marks) VALUES (?, ?, ?)`
+4. Hibernate gets a Connection from the **HikariCP connection pool** (NOT `DriverManager`: the pool reuses existing connections!).
 5. Hibernate creates a PreparedStatement:
+   ```java
    PreparedStatement pstmt = connection.prepareStatement(sql);
    pstmt.setString(1, "Rahul Sharma");
    pstmt.setString(2, "rahul@example.com");
    pstmt.setInt(3, 85);
+   ```
+6. Hibernate calls `pstmt.executeUpdate()`.
+7. The transaction is committed (`save()` is `@Transactional` by default in `SimpleJpaRepository`).
+8. The connection is returned to the pool (NOT closed!).
 
-6. Hibernate calls pstmt.executeUpdate()
-
-7. Connection is returned to the pool (NOT closed!)
-
-8. Transaction is committed (if @Transactional)
-```
+> Correction: the original order listed "connection returned to the pool" before "transaction committed". Inside a transaction the same connection is held until the commit, and only then released to the pool.
 
 > **So Hibernate is literally writing the same JDBC code you would write — but automatically!**
 
@@ -1210,71 +1115,36 @@ When you call `studentRepository.save(student)`, here's what happens **under the
 
 In raw JDBC you open and close connections every time (expensive!). Spring Boot uses **HikariCP** by default — a connection pool.
 
-```
-                    ┌──────────────────────┐
-                    │    HikariCP Pool     │
-                    │                      │
-   request 1  ──►  │  conn1 ✅ (in use)   │
-   request 2  ──►  │  conn2 ✅ (in use)   │
-   request 3  ──►  │  conn3 ✅ (in use)   │
-                    │  conn4 💤 (idle)     │
-                    │  conn5 💤 (idle)     │
-                    └──────────────────────┘
-                              │
-                              ▼
-                         Database
+![svg](<svgs/09-hikaricp-connection-pool.svg>)
 
-- Connections are created once and REUSED
-- When your code needs a connection, it borrows one from the pool
-- When done, the connection goes BACK to the pool (not closed)
-- Default pool size: 10 connections
-```
+| Request | Pool connection |
+|---|---|
+| request 1 | conn1 ✅ (in use) |
+| request 2 | conn2 ✅ (in use) |
+| request 3 | conn3 ✅ (in use) |
+| — | conn4 💤 (idle) |
+| — | conn5 💤 (idle) |
+
+All pool connections are already connected to the **Database**.
+
+- Connections are created once and **REUSED**.
+- When your code needs a connection, it **borrows** one from the pool.
+- When done, the connection goes **BACK** to the pool (not closed).
+- Default pool size: **10** connections (`spring.datasource.hikari.maximum-pool-size`).
 
 ---
 
 ## 14. Summary — The Full Picture
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                    YOU WRITE THIS                          │
-│                                                            │
-│   @Entity class + Repository interface + properties file   │
-│   (That's it! Maybe 30 lines of code)                     │
-└──────────────────────────┬─────────────────────────────────┘
-                           │
-          Spring Data JPA auto-generates implementation
-                           │
-                           ▼
-┌────────────────────────────────────────────────────────────┐
-│              HIBERNATE (JPA Implementation)                │
-│                                                            │
-│   - Reads @Entity → knows table structure                  │
-│   - Reads method names → generates JPQL → generates SQL    │
-│   - Manages first-level cache                              │
-│   - Tracks dirty entities → auto-generates UPDATE SQL      │
-│   - Manages transactions                                   │
-└──────────────────────────┬─────────────────────────────────┘
-                           │
-               Uses JDBC internally
-                           │
-                           ▼
-┌────────────────────────────────────────────────────────────┐
-│                     JDBC + HikariCP                        │
-│                                                            │
-│   - Connection pool manages DB connections                 │
-│   - PreparedStatement executes parameterized SQL           │
-│   - ResultSet returns query results                        │
-│   - All the low-level DB communication                     │
-└──────────────────────────┬─────────────────────────────────┘
-                           │
-                     TCP/IP Socket
-                           │
-                           ▼
-┌────────────────────────────────────────────────────────────┐
-│                      DATABASE                              │
-│                  (MySQL / PostgreSQL / H2)                  │
-└────────────────────────────────────────────────────────────┘
-```
+![svg](<svgs/10-full-picture-summary.svg>)
+
+1. **You write this:** `@Entity` class + Repository interface + properties file (that's it, maybe 30 lines of code).
+2. *Spring Data JPA auto-generates the implementation.*
+3. **Hibernate (JPA implementation):** reads `@Entity` → knows the table structure; reads method names → generates JPQL → generates SQL; manages the first-level cache; tracks dirty entities → auto-generates UPDATE SQL; manages transactions.
+4. *Uses JDBC internally.*
+5. **JDBC + HikariCP:** the connection pool manages DB connections; PreparedStatement executes parameterized SQL; ResultSet returns query results; all the low-level DB communication.
+6. *TCP/IP socket.*
+7. **Database** (MySQL / PostgreSQL / H2).
 
 ### In one line:
 
