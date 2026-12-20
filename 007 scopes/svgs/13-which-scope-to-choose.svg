@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600">
+<rect width="1000" height="600" fill="#ffffff"/>
+<text x="500.0" y="40.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="25" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Which scope should I use?</text>
+<polygon points="290,79.0 515.0,135 290,191.0 65.0,135" fill="#fff"/>
+<path d="M289.8,78.6 Q402.8,106.2 515.0,134.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M288.9,79.0 Q400.8,106.8 514.0,134.0" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514.9,135.4 Q401.8,162.5 290.2,191.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M515.2,134.8 Q404.2,161.4 290.9,190.5" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M289.6,190.5 Q177.2,163.6 64.6,135.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M290.3,190.7 Q177.7,161.4 63.9,134.3" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M65.2,134.9 Q177.2,107.2 289.9,78.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M65.7,135.5 Q176.6,107.3 290.1,79.9" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="290.0" y="130.8" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Does the bean keep data</text>
+<text x="290.0" y="149.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">for one caller in its fields?</text>
+<path d="M518.3,134.7 Q568.9,134.3 617.9,135.3" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M517.2,135.0 Q566.3,135.6 618.6,135.2" fill="none" stroke="#e03131" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,129.3 L618.0,135.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,140.7 L618.0,135.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="566.0" y="125.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="middle" font-weight="bold" xml:space="preserve">no</text>
+<rect x="622" y="99" width="348" height="72" rx="10" fill="#a5d8ff"/>
+<path d="M632.8,98.6 Q796.6,99.3 960.2,98.9 Q970.7,99.9 969.9,109.3 Q968.7,135.6 970.3,162.0 Q970.6,170.6 959.8,171.3 Q794.6,170.9 631.3,170.2 Q621.1,171.5 621.3,160.5 Q621.7,136.1 621.2,108.9 Q622.1,99.8 635.6,99.7" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M631.3,98.7 Q795.3,100.8 961.5,97.9 Q969.0,98.1 969.1,109.0 Q970.4,133.9 968.4,160.7 Q969.6,171.2 961.4,171.6 Q796.1,171.6 632.6,169.6 Q623.3,171.9 623.2,162.0 Q621.5,134.5 620.7,109.4 Q620.6,97.6 634.1,97.9" fill="none" stroke="#1e1e1e" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="796.0" y="130.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">SINGLETON</text>
+<text x="796.0" y="150.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">almost always: services, repositories</text>
+<path d="M289.8,191.5 Q289.1,203.9 289.5,216.8" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M288.9,192.9 Q290.4,203.2 289.4,216.6" fill="none" stroke="#2f9e44" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M295.7,205.3 L290.0,217.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M284.3,205.3 L290.0,217.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="304.0" y="210.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="start" font-weight="bold" xml:space="preserve">yes</text>
+<polygon points="290,219.0 515.0,275 290,331.0 65.0,275" fill="#fff"/>
+<path d="M289.8,218.5 Q403.1,247.9 515.0,275.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M289.0,218.0 Q401.9,246.2 515.8,274.2" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514.4,275.5 Q402.6,302.4 290.1,330.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M515.1,276.1 Q403.8,303.7 289.4,330.7" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M289.6,331.3 Q177.6,303.5 64.8,274.7" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M290.7,332.2 Q178.8,304.1 65.8,275.6" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64.7,275.0 Q177.2,246.2 289.4,218.7" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64.4,275.5 Q179.1,246.8 291.0,220.2" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="290.0" y="270.8" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Does the data belong to</text>
+<text x="290.0" y="289.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">one HTTP request?</text>
+<path d="M518.5,274.8 Q567.5,274.5 617.6,274.6" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M518.3,276.0 Q569.2,274.9 618.4,275.7" fill="none" stroke="#2f9e44" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,269.3 L618.0,275.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,280.7 L618.0,275.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="566.0" y="265.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="middle" font-weight="bold" xml:space="preserve">yes</text>
+<rect x="622" y="239" width="348" height="72" rx="10" fill="#b2f2bb"/>
+<path d="M631.2,239.3 Q797.2,239.8 960.5,239.0 Q969.4,239.6 969.7,249.6 Q971.4,274.7 969.8,301.9 Q970.4,310.3 959.3,310.3 Q797.2,311.9 631.3,311.7 Q623.0,311.3 621.7,301.1 Q620.9,273.5 622.9,249.3 Q622.1,239.9 634.9,239.7" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M633.0,238.1 Q794.8,238.0 959.2,239.3 Q969.2,238.7 968.8,250.3 Q969.3,274.8 970.3,302.3 Q969.7,312.3 960.0,311.1 Q796.1,308.7 631.8,310.0 Q620.4,312.0 621.0,300.9 Q623.1,275.3 621.4,249.1 Q622.2,239.9 633.7,239.2" fill="none" stroke="#1e1e1e" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="796.0" y="270.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">REQUEST</text>
+<text x="796.0" y="290.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">request id, tenant, audit info</text>
+<path d="M289.7,331.7 Q290.5,344.5 290.1,357.3" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M291.0,331.9 Q290.4,344.5 290.0,357.5" fill="none" stroke="#e03131" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M295.7,345.3 L290.0,357.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M284.3,345.3 L290.0,357.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="304.0" y="350.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="start" font-weight="bold" xml:space="preserve">no</text>
+<polygon points="290,359.0 515.0,415 290,471.0 65.0,415" fill="#fff"/>
+<path d="M289.9,359.0 Q402.5,387.8 515.2,415.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M291.1,358.4 Q402.7,388.6 515.8,414.1" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514.5,414.9 Q401.7,442.5 289.5,471.2" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M515.7,416.0 Q401.3,443.8 290.4,470.1" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M290.5,471.6 Q177.0,443.8 64.9,415.0" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M291.2,471.8 Q176.3,442.8 65.0,414.6" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64.6,414.8 Q177.9,386.1 290.1,358.9" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M63.8,414.6 Q177.9,387.0 289.0,360.2" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="290.0" y="410.8" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Does it have to survive</text>
+<text x="290.0" y="429.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">until the user logs out?</text>
+<path d="M518.3,415.6 Q567.3,414.6 617.4,415.3" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M517.4,414.1 Q567.7,416.5 618.8,414.4" fill="none" stroke="#2f9e44" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,409.3 L618.0,415.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606.3,420.7 L618.0,415.0" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="566.0" y="405.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="middle" font-weight="bold" xml:space="preserve">yes</text>
+<rect x="622" y="379" width="348" height="72" rx="10" fill="#d0bfff"/>
+<path d="M631.3,379.8 Q796.2,379.6 959.2,378.1 Q970.4,378.9 969.1,389.9 Q970.4,415.9 969.2,441.7 Q969.1,451.7 959.9,450.7 Q796.2,452.3 631.5,450.3 Q622.1,450.5 621.2,440.3 Q620.7,414.1 621.6,388.6 Q622.5,378.6 635.0,378.4" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M631.5,377.5 Q794.8,376.7 960.7,379.2 Q969.0,378.9 971.4,387.7 Q971.5,414.7 970.0,442.1 Q969.7,451.0 960.6,452.5 Q795.2,452.6 632.7,451.4 Q621.7,450.5 620.6,439.8 Q619.9,416.2 621.2,387.9 Q620.7,380.1 636.2,379.5" fill="none" stroke="#1e1e1e" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="796.0" y="410.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">SESSION</text>
+<text x="796.0" y="430.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">cart, wizard steps (keep it small)</text>
+<path d="M289.7,471.7 Q289.6,484.4 289.6,496.9" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M289.4,473.1 Q291.7,484.7 289.4,498.1" fill="none" stroke="#e03131" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M295.7,485.3 L290.0,497.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M284.3,485.3 L290.0,497.0" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="304.0" y="490.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="start" font-weight="bold" xml:space="preserve">no</text>
+<rect x="105" y="500" width="370" height="76" rx="10" fill="#ffd8a8"/>
+<path d="M114.6,499.7 Q288.5,499.6 464.9,500.0 Q474.4,500.0 474.0,509.5 Q473.8,537.7 474.1,565.0 Q474.6,575.5 465.2,576.1 Q290.8,576.5 115.4,576.8 Q104.8,575.7 106.0,565.3 Q105.7,538.4 104.1,510.7 Q105.8,500.3 118.5,500.6" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M113.8,500.1 Q290.0,501.6 466.0,501.0 Q475.3,501.3 475.6,510.6 Q473.7,535.7 473.8,565.6 Q473.7,577.1 465.2,576.4 Q290.6,576.9 115.0,574.4 Q106.0,576.8 105.0,566.1 Q105.8,535.9 105.8,509.2 Q103.6,499.2 118.7,499.1" fill="none" stroke="#1e1e1e" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="290.0" y="533.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">PROTOTYPE</text>
+<text x="290.0" y="553.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">a new helper object for each use</text>
+<rect x="622" y="494" width="348" height="88" rx="10" fill="#f8f9fa"/>
+<path d="M632.5,495.0 Q796.0,493.6 960.0,494.4 Q970.5,494.2 970.3,503.2 Q968.9,537.3 970.5,571.6 Q970.1,581.0 959.1,581.5 Q796.5,582.6 632.4,581.6 Q622.0,581.9 621.9,571.2 Q623.2,537.1 623.0,504.9 Q621.0,493.9 635.6,494.9" fill="none" stroke="#868e96" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M631.8,493.3 Q794.6,496.1 959.1,494.3 Q968.9,494.1 971.4,502.8 Q971.5,538.0 971.2,572.7 Q969.1,583.3 960.0,580.5 Q793.6,582.0 631.8,581.4 Q620.9,581.5 621.4,573.1 Q619.6,539.2 623.1,502.8 Q623.4,494.7 636.3,493.3" fill="none" stroke="#868e96" stroke-width="0.84" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="796.0" y="524.7" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Often simpler than any scope:</text>
+<text x="796.0" y="542.9" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">just write new CartCalculator()</text>
+<text x="796.0" y="561.1" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">or pass the data as a parameter</text>
+</svg>

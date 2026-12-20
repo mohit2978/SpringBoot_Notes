@@ -1,38 +1,42 @@
-## 1. Introduction to Bean Scopes (The 5 Scope Types)
+# Bean Scopes
 
-In Spring Boot, the **scope** of a bean defines its lifecycle, visibility, and how many instances of that bean are created by the Spring IoC Container.
+The **scope** of a bean tells Spring **how many objects** of it to create, **how long** they live, and **who shares** them.
 
-Spring provides **5 distinct bean scopes**:
-1. **Singleton:** Exactly 1 instance per Spring IoC Container (Default scope).
-2. **Prototype:** A brand new instance is created every time the bean is requested or injected.
-3. **Request:** Exactly 1 instance per HTTP request lifecycle (Web-aware).
-4. **Session:** Exactly 1 instance per HTTP session lifecycle (Web-aware).
-5. **Application:** Exactly 1 instance per `ServletContext` across the entire web application (Web-aware).
+![Bean scopes overview](svgs/01-bean-scopes-overview.svg)
 
-![Spring Bean Scopes Overview](diagrams/bean_scopes_overview.svg)
+1. **Singleton:** exactly 1 object per Spring IoC container (the default).
+2. **Prototype:** a brand new object every time the bean is requested or injected.
+3. **Request:** 1 object per HTTP request (web apps only).
+4. **Session:** 1 object per HTTP session (web apps only).
+5. **Application:** 1 object per `ServletContext`, i.e. for the entire web application (web apps only).
+
+> There is also a 6th built-in scope, **websocket** (1 object per WebSocket session), and you can register custom scopes. The five above are the ones you need to know.
+
+The same thing as a timeline:
+
+![Scope lifetimes timeline](svgs/02-scope-lifetimes-timeline.svg)
 
 ---
 
-## 2. Singleton Scope (Default Scope)
+## 1. Singleton scope (default)
 
-### Core Characteristics
-- **Default Scope:** If no `@Scope` is explicitly declared on a class or `@Bean` method, Spring defaults to **Singleton**.
-- **1 Instance per IoC Container:** Only one shared instance of the bean is created per Spring IoC container (`ApplicationContext`).
-- **Eager Initialization:** Created eagerly at application startup (before Tomcat finishes loading and before any API requests arrive).
-- **Thread Safety Warning:** Because all threads share the exact same instance, singleton beans should generally be **stateless**.
+- **Default:** if there is no `@Scope` on a class or `@Bean` method, the bean is a singleton.
+- **1 object per IoC container** (`ApplicationContext`), shared by everybody who injects it.
+- **Eager:** created at application startup, before any API request arrives. (Add `@Lazy` to create it on first use instead.)
+- **Not thread-safe by itself:** all request threads use the same object, so singletons should be **stateless**.
 
-### Two Ways to Declare Singleton Scope
+### Two ways to declare it
+
 ```java
 // Option 1: String literal
 @Scope("singleton")
 
-// Option 2: ConfigurableBeanFactory constant (Recommended)
+// Option 2: constant (recommended, no typos)
 @Scope(value = ConfigurableBeanFactory.SCOPE_SINGLETON)
 ```
 
----
+### Example: one `User` shared by two controllers
 
-### Code Example: Sharing a Singleton Bean
 ```java
 @Component
 @Scope("singleton")
@@ -47,7 +51,9 @@ public class User {
         System.out.println("User object hashCode: " + this.hashCode());
     }
 }
+```
 
+```java
 @RestController
 @RequestMapping(value = "/api")
 public class TestController1 {
@@ -61,7 +67,7 @@ public class TestController1 {
 
     @PostConstruct
     public void init() {
-        System.out.println("TestController1 object hashCode: " + this.hashCode() 
+        System.out.println("TestController1 object hashCode: " + this.hashCode()
                 + " User object hashCode: " + user.hashCode());
     }
 
@@ -71,7 +77,9 @@ public class TestController1 {
         return ResponseEntity.status(HttpStatus.OK).body("");
     }
 }
+```
 
+```java
 @RestController
 @RequestMapping(value = "/api")
 @Scope(value = ConfigurableBeanFactory.SCOPE_SINGLETON)
@@ -86,7 +94,7 @@ public class TestController2 {
 
     @PostConstruct
     public void init() {
-        System.out.println("TestController2 object hashCode: " + this.hashCode() 
+        System.out.println("TestController2 object hashCode: " + this.hashCode()
                 + " User object hashCode: " + user.hashCode());
     }
 
@@ -98,54 +106,73 @@ public class TestController2 {
 }
 ```
 
----
+**Startup log:**
 
-### Console Startup Log Evidence
 ```text
 TestController1 instance initialization
-User initialization                                                                             <-- 1. Default constructor called
-User object hashCode: 1140202235                                                                <-- 3. @PostConstruct called
+User initialization                                                             <-- User constructor
+User object hashCode: 1140202235                                                <-- User @PostConstruct
 TestController1 object hashCode: 1046302571 User object hashCode: 1140202235
 TestController2 instance initialization
-TestController2 object hashCode: 1525241607 User object hashCode: 1140202235                    <-- Same User bean reused!
+TestController2 object hashCode: 1525241607 User object hashCode: 1140202235    <-- same User reused!
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.771 seconds
 ```
 
-> **Lifecycle Execution Order:**
-> 1. **1st:** Default Constructor is invoked (`User initialization`).
-> 2. **2nd:** Dependencies are injected (`@Autowired`).
-> 3. **3rd:** `@PostConstruct` method is executed (`User object hashCode: 1140202235`).
->
-> **Key Observation:**
-> Notice that `User` is **NOT initialized a second time** for `TestController2`. The existing singleton instance with hashCode `1140202235` is injected into both controllers!
+![Singleton at startup](svgs/03-singleton-startup.svg)
+
+**Order for each bean:** 1. constructor → 2. dependencies are injected (`@Autowired`) → 3. `@PostConstruct`.
+
+**Key observation:** `User` is **not** created a second time for `TestController2`. The same object `1140202235` is injected into both controllers.
+
+### The danger: state in a singleton
+
+![Singleton shared state bug](svgs/04-singleton-shared-state-bug.svg)
+
+```java
+@Service
+public class OrderService {
+    private String userName;                    // BAD: shared by all users
+
+    public Order place(String name) {
+        this.userName = name;                   // another thread can overwrite this...
+        return orderRepository.save(new Order(this.userName));   // ...before it is read here
+    }
+}
+
+@Service
+public class OrderService {
+    public Order place(String name) {           // GOOD: a parameter belongs to one thread only
+        return orderRepository.save(new Order(name));
+    }
+}
+```
+
+Fields that hold other singletons (`orderRepository`) are fine, because they never change.
 
 ---
 
-## 3. Prototype Scope
+## 2. Prototype scope
 
-### Core Characteristics
-- **New Instance Every Time:** A brand new, distinct instance is created every single time the bean is requested from the IoC container or injected into another bean.
-- **Lazy Initialization:** Prototype beans are **never created at application startup**; they are instantiated on-demand.
-- **Stateful Usage:** Ideal for stateful beans where each caller requires its own independent copy with isolated instance variables.
-- **Lifecycle Limitation:** Spring manages creation and dependency injection, but **does NOT manage destruction** (`@PreDestroy` is **never** called for prototype beans!). Resource cleanup must be handled manually.
+- **A new object every time** the bean is requested from the container or injected somewhere.
+- **Created on demand**, not at startup by itself. **But** if a singleton injects it, it is created at startup together with that singleton (see `Student` in the log below).
+- **Good for stateful beans**, where each caller needs its own independent copy.
+- **Spring doesn't manage its destruction:** `@PreDestroy` is **never** called. Clean up resources yourself.
 
-![Singleton vs Prototype Comparison](diagrams/singleton_vs_prototype_lifecycle.svg)
+### Two ways to declare it
 
-### Two Ways to Declare Prototype Scope
 ```java
 // Option 1: String literal
 @Scope("prototype")
 
-// Option 2: ConfigurableBeanFactory constant
+// Option 2: constant
 @Scope(value = ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 ```
 
----
+### Example: prototype and singleton together
 
-### Code Example: Prototype vs. Singleton Interaction
 ```java
-// Prototype Bean
+// Prototype bean
 @Component
 @Scope("prototype")
 public class User {
@@ -159,8 +186,10 @@ public class User {
         System.out.println("User object hashCode: " + this.hashCode());
     }
 }
+```
 
-// Singleton Bean (Default scope)
+```java
+// Singleton bean (default scope)
 @Component
 public class Student {
 
@@ -173,12 +202,14 @@ public class Student {
 
     @PostConstruct
     public void init() {
-        System.out.println("Student object hashCode: " + this.hashCode() 
+        System.out.println("Student object hashCode: " + this.hashCode()
                 + " User object hashCode: " + user.hashCode());
     }
 }
+```
 
-// Prototype Controller
+```java
+// Prototype controller
 @RestController
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 @RequestMapping(value = "/api")
@@ -196,8 +227,8 @@ public class TestController1 {
 
     @PostConstruct
     public void init() {
-        System.out.println("TestController1 object hashCode: " + this.hashCode() 
-                + " User object hashCode: " + user.hashCode() 
+        System.out.println("TestController1 object hashCode: " + this.hashCode()
+                + " User object hashCode: " + user.hashCode()
                 + " Student object hashCode: " + student.hashCode());
     }
 
@@ -209,64 +240,97 @@ public class TestController1 {
 }
 ```
 
----
+**Phase 1, application startup:**
 
-### Step-by-Step Log Analysis
-
-#### Phase 1: During Application Startup
 ```text
-Student instance initialization                                                                 <-- 1. Student is Singleton (eagerly created)
-User initialization                                                                             <-- 2. New Prototype User created for Student
-User object hashCode: 1510009630                                                                <-- User instance #1
+Student instance initialization                                                 <-- Student is a singleton: created now
+User initialization                                                             <-- a new prototype User for Student
+User object hashCode: 1510009630                                                <-- User #1
 Student object hashCode: 2092450685 User object hashCode: 1510009630
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.768 seconds
 ```
-*Notice: `TestController1` is Prototype, so it is **NOT created at application startup**!*
 
-#### Phase 2: When API is Called (`GET /api/fetchUser`)
+`TestController1` is a prototype and no singleton needs it, so it is **not** created at startup.
+
+**Phase 2, the API is called (`GET /api/fetchUser`):**
+
 ```text
-TestController1 instance initialization                                                         <-- Controller requested, so created now!
-User initialization                                                                             <-- Fresh Prototype User instance for Controller!
-User object hashCode: 1984730322                                                                <-- User instance #2 (DIFFERENT hashCode!)
+TestController1 instance initialization                                         <-- controller requested: created now
+User initialization                                                             <-- another new User for the controller
+User object hashCode: 1984730322                                                <-- User #2 (different hashCode!)
 TestController1 object hashCode: 1786739287 User object hashCode: 1984730322 Student object hashCode: 2092450685
 fetchUser api invoked
 ```
 
-> **Key Observations:**
-> 1. `Student` has no scope defined, so it defaults to **Singleton** (hashCode `2092450685` is reused everywhere).
-> 2. `User` is **Prototype**:
->    - Inside `Student`, User has hashCode: `1510009630`.
->    - Inside `TestController1`, User has hashCode: `1984730322`.
-> 3. Each injection of a prototype bean receives a **completely distinct instance**.
+![Prototype: new object every time](svgs/05-prototype-new-object-every-time.svg)
+
+**Key observations:**
+1. `Student` has no scope defined, so it is a **singleton**: `2092450685` is reused everywhere.
+2. `User` is a **prototype**: `1510009630` inside `Student`, `1984730322` inside `TestController1`.
+3. Each injection of a prototype gets a **completely distinct object**.
+
+### The trap: a prototype inside a singleton
+
+A singleton is created **once**, so its dependencies are injected **once**. The prototype inside it is never renewed:
+
+![Prototype in singleton problem](svgs/06-prototype-in-singleton-problem.svg)
+
+This is the case for the `User` inside `Student` above: it stays `1510009630` forever.
+
+**Fix:** ask the container for a new object each time, for example with `ObjectProvider`:
+
+![Prototype in singleton fix](svgs/07-prototype-in-singleton-fix.svg)
+
+```java
+// 1. ObjectProvider (recommended)
+@Service
+public class OrderService {
+    @Autowired
+    private ObjectProvider<CartCalculator> calculatorProvider;
+
+    public BigDecimal total(Cart cart) {
+        CartCalculator calculator = calculatorProvider.getObject();   // a new one on every call
+        return calculator.sum(cart);
+    }
+}
+
+// 2. @Lookup: Spring overrides this method and returns a new prototype each time
+@Service
+public abstract class OrderService {
+    @Lookup
+    protected abstract CartCalculator newCalculator();
+}
+```
+
+> A scoped proxy (section 4) also works with prototypes, but it creates a new object on **every method call**, so state set by one call is lost in the next. That is rarely what you want.
 
 ---
 
-## 4. Request Scope (Web-Aware Scope)
+## 3. Request scope (web)
 
-### Core Characteristics
-- **1 Instance per HTTP Request:** A new bean instance is created for each incoming HTTP request and destroyed when the HTTP response completes.
-- **Web-Aware:** Available only in web-enabled Spring applications (`WebApplicationContext`).
-- **Lazy Initialization:** Never created at startup; only instantiated when an HTTP request reaches the server.
-- **Shared within a Request:** If multiple beans inject the same request-scoped bean within the same HTTP request thread, they all share that exact same instance.
+- **1 object per HTTP request**, destroyed when the request is complete. `@PreDestroy` is called.
+- **Only in web applications** (`WebApplicationContext`).
+- **Lazy:** created the first time it is needed *during* a request, never at startup.
+- **Shared within the request:** if several beans inject it during the same request, they all get the **same object**.
 
-![Web Scopes Lifespan](diagrams/web_scopes_lifecycle.svg)
+### Ways to declare it
 
-### Ways to Declare Request Scope
 ```java
-// Option 1: Standard annotation
+// Option 1: String literal
 @Scope("request")
 
-// Option 2: Constant
+// Option 2: constant
 @Scope(value = WebApplicationContext.SCOPE_REQUEST)
 
-// Option 3: Composed annotation
+// Option 3: composed annotation
 @RequestScope
 ```
 
----
+> **Option 3 is not exactly the same as 1 and 2.** `@RequestScope` already includes `proxyMode = TARGET_CLASS`, so it can be injected into singletons without a crash (see section 4). The same goes for `@SessionScope` and `@ApplicationScope`.
 
-### Code Example: Request Scope Behavior
+### Example
+
 ```java
 @Component
 @Scope("request")
@@ -281,7 +345,9 @@ public class User {
         System.out.println("User object hashCode: " + this.hashCode());
     }
 }
+```
 
+```java
 @Component
 @Scope("prototype")
 public class Student {
@@ -295,11 +361,13 @@ public class Student {
 
     @PostConstruct
     public void init() {
-        System.out.println("Student object hashCode: " + this.hashCode() 
+        System.out.println("Student object hashCode: " + this.hashCode()
                 + " User object hashCode: " + user.hashCode());
     }
 }
+```
 
+```java
 @RestController
 @Scope("request")
 @RequestMapping(value = "/api")
@@ -317,8 +385,8 @@ public class TestController1 {
 
     @PostConstruct
     public void init() {
-        System.out.println("TestController1 object hashCode: " + this.hashCode() 
-                + " User object hashCode: " + user.hashCode() 
+        System.out.println("TestController1 object hashCode: " + this.hashCode()
+                + " User object hashCode: " + user.hashCode()
                 + " Student object hashCode: " + student.hashCode());
     }
 
@@ -330,101 +398,121 @@ public class TestController1 {
 }
 ```
 
----
+**Application startup:**
 
-### Console Log Evidence
-
-#### Application Startup
 ```text
 :: Spring Boot ::                (v3.2.3)
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.795 seconds
 ```
-*Notice: **NO BEAN INITIALIZATION OCCURS AT STARTUP** because all beans are lazily initialized!*
 
-#### 1st HTTP Request (`GET /api/fetchUser`)
+**None of our beans is created at startup**: two are request-scoped, and no singleton needs the prototype.
+
+**1st request (`GET /api/fetchUser`):**
+
 ```text
 TestController1 instance initialization
 User initialization
-User object hashCode: 39793904                                                                 <-- Request-scoped User #1
+User object hashCode: 39793904                                                  <-- User #1
 Student instance initialization
-Student object hashCode: 275139209 User object hashCode: 39793904                               <-- Student shares the SAME User #1!
+Student object hashCode: 275139209 User object hashCode: 39793904               <-- Student shares the SAME User #1
 TestController1 object hashCode: 898967761 User object hashCode: 39793904 Student object hashCode: 275139209
 fetchUser api invoked
 ```
 
-#### 2nd HTTP Request (`GET /api/fetchUser`)
+**2nd request (`GET /api/fetchUser`):**
+
 ```text
-TestController1 instance initialization                                                         <-- Fresh Request Controller
-User initialization                                                                             <-- Fresh Request User!
-User object hashCode: 1227388929                                                                <-- Request-scoped User #2 (New HashCode!)
-Student instance initialization                                                                 <-- Fresh Prototype Student
-Student object hashCode: 1206886228 User object hashCode: 1227388929                           <-- Student shares User #2!
+TestController1 instance initialization                                         <-- new controller
+User initialization                                                             <-- new User
+User object hashCode: 1227388929                                                <-- User #2 (new hashCode)
+Student instance initialization                                                 <-- new prototype Student
+Student object hashCode: 1206886228 User object hashCode: 1227388929            <-- Student shares User #2
 TestController1 object hashCode: 1137709937 User object hashCode: 1227388929 Student object hashCode: 1206886228
 fetchUser api invoked
 ```
 
-> **Key Rule of Request Scope:**
-> Within a single HTTP request, **all beans sharing the dependency receive the exact same instance** (User `# 39793904` in request 1, User `# 1227388929` in request 2).
+![Request scope: two requests](svgs/08-request-scope-two-requests.svg)
 
----
+**Key rule:** within one HTTP request, **all beans get the same object** (`39793904` in request 1, `1227388929` in request 2).
 
-## 5. Prototype vs. Request Scope (Key Distinctions)
+### Prototype vs request
 
-| Feature | Prototype Scope | Request Scope |
+| | Prototype | Request |
 |---|---|---|
-| **Target Context** | Any Spring Context (Batch, CLI, Messaging, Web) | Web Applications only (`WebApplicationContext`) |
-| **Creation Trigger** | Every time the bean is requested / injected | Exactly once per incoming HTTP request |
-| **Shared Within Request?** | **No.** Injected twice $\rightarrow$ 2 separate objects | **Yes.** Injected twice $\rightarrow$ shares the same object |
-| **Lifecycle Destruction** | Spring does **not** manage destruction (No `@PreDestroy`) | Spring disposes the bean when the HTTP request finishes |
-| **Typical Use Case** | Complex stateful calculations, multi-threaded tasks | Storing request-specific headers, auth token, audit logs |
+| **Where** | any Spring app (batch, CLI, messaging, web) | web applications only |
+| **Created** | every time it is requested or injected | once per HTTP request |
+| **Injected twice in one request** | **2** separate objects | the **same** object |
+| **Destruction** | not managed by Spring (no `@PreDestroy`) | Spring destroys it when the request ends |
+| **Typical use** | stateful calculations, short-lived helpers | request headers, auth info, audit data |
+
+> ⚠ Request scope is bound to the request **thread**. In an `@Async` method or your own thread there is no active request, and you get `Scope 'request' is not active for the current thread`. Read the value first and pass it as a parameter.
+
+### A realistic example
+
+```java
+@Component
+@RequestScope
+public class RequestInfo {
+    private final String requestId = UUID.randomUUID().toString();
+    public String getRequestId() { return requestId; }
+}
+
+@Service                       // a singleton: works because @RequestScope includes a proxy
+public class OrderService {
+    @Autowired RequestInfo requestInfo;
+
+    public void place(Order order) {
+        log.info("[{}] placing order", requestInfo.getRequestId());   // the id of the CURRENT request
+    }
+}
+```
 
 ---
 
-## 6. The Scoped Proxy Dilemma: Singleton Injecting Request Scope
+## 4. The scoped proxy: a request bean inside a singleton
 
-### The Problem: Architectural Mismatch
-What happens when an eagerly initialized **Singleton Controller** injects a **Request-Scoped Bean**?
+### The problem
 
-![Scoped Proxy Problem and Solution](diagrams/scoped_proxy_problem_and_solution.svg)
+What happens if an eagerly created **singleton** injects a **request-scoped** bean?
+
+![Scoped proxy problem](svgs/09-scoped-proxy-problem.svg)
 
 ```java
 @RestController
-@Scope("singleton") // Eagerly created at application startup!
+@Scope("singleton") // created at application startup!
 @RequestMapping(value = "/api")
 public class TestController1 {
 
     @Autowired
-    User user; // Request-scoped bean!
+    User user; // request-scoped bean!
 }
 
 @Component
 @Scope("request")
 public class User {
-    // Needs an active HTTP request to be created!
+    // needs an active HTTP request to be created!
 }
 ```
 
-**Startup Crash Result:**
+**The application doesn't start:**
+
 ```text
-org.springframework.beans.factory.UnsatisfiedDependencyException: 
+org.springframework.beans.factory.UnsatisfiedDependencyException:
 Error creating bean with name 'testController1': Unsatisfied dependency expressed through field 'user'...
-Scope 'request' is not active for the current thread; 
+Scope 'request' is not active for the current thread;
 IllegalStateException: No thread-bound request found: Are you referring to request attributes outside of an actual web request?
 ```
 
-### Why does it fail?
-1. `TestController1` is Singleton $\rightarrow$ Spring creates it **at startup**.
-2. Spring attempts to resolve and inject all `@Autowired` dependencies for `TestController1`.
-3. `User` is Request-scoped $\rightarrow$ can only exist when there is an **active HTTP request**.
-4. At application startup, **there is NO active HTTP request**!
-5. Spring cannot create `User`, so dependency injection fails and the application crashes.
+**Why?**
+1. `TestController1` is a singleton, so Spring creates it **at startup**.
+2. Spring must fill all its `@Autowired` fields at that moment.
+3. `User` is request-scoped: it can only exist while there is an **active HTTP request**.
+4. At startup there is **no** HTTP request.
+5. Spring can't create `User`, so the injection fails and the application crashes.
 
----
-
-### The Solution: Scoped Proxy (`proxyMode = ScopedProxyMode.TARGET_CLASS`)
-To bridge the lifecycle gap, Spring uses a **Scoped Proxy** (a CGLIB proxy dummy object):
+### The solution: `proxyMode = ScopedProxyMode.TARGET_CLASS`
 
 ```java
 @Component
@@ -444,53 +532,65 @@ public class User {
 }
 ```
 
-### How the Scoped Proxy Works
-1. **At Startup:** Spring does not create the real `User` instance. Instead, it generates a **CGLIB proxy (dummy object)** and injects this proxy into the singleton controller.
-2. **At Runtime:** When a client sends an HTTP request and the controller calls a method on `user`, the proxy intercepts the call, fetches the **real request-scoped `User` instance** for the current thread, and delegates the method call to it!
+![Scoped proxy solution](svgs/10-scoped-proxy-solution.svg)
 
-**Startup Logs with Proxy:**
+1. **At startup** Spring doesn't create the real `User`. It generates a **CGLIB proxy** (a dummy object, a subclass of `User`) and injects that into the singleton.
+2. **At runtime**, when the controller calls a method on `user`, the proxy intercepts the call, finds (or creates) the **real `User` of the current request**, and delegates the call to it.
+
+**Startup log with the proxy:**
+
 ```text
 TestController1 instance initialization
-TestController1 object hashCode: 1356419559 User object hashCode: 1159352444                     <-- 1159352444 is the DUMMY CGLIB PROXY!
+TestController1 object hashCode: 1356419559 User object hashCode: 1159352444    <-- this is the PROXY
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http)
 ```
 
-**API Invocation Logs (`GET /api/fetchUser`):**
+**`GET /api/fetchUser`** (the controller calls `user.dummyMethod()`):
+
 ```text
 fetchUser api invoked
-User initialization                                                                             <-- Real User created now on HTTP request!
-User object hashCode: 1078757370                                                                <-- Real User instance (Delegated by Proxy)
+User initialization                                                             <-- the real User is created now
+User object hashCode: 1078757370                                                <-- the real User
 ```
+
+> **Two details worth knowing:**
+> - The real object is created only when you **call a method** on it. That is why the example needs `dummyMethod()`: just having the field injected creates nothing.
+> - `user.hashCode()` called from the controller always returns the **proxy's** hashCode. `hashCode()` and `equals()` are answered by the proxy itself and not forwarded. Print `this.hashCode()` *inside* `User` to see the real one.
+
+| `proxyMode` | Proxy type | Needs |
+|---|---|---|
+| `TARGET_CLASS` | CGLIB subclass | a non-final class; don't access its fields directly, only methods |
+| `INTERFACES` | JDK dynamic proxy | the bean implements an interface, and you inject the interface |
+| `NO` / `DEFAULT` | no proxy | the injecting bean must not outlive the injected one |
+
+> **Rule of thumb:** a longer-living bean can't hold a shorter-living one directly. Use a proxy or an `ObjectProvider`. The other way round (a request bean injecting a singleton) is always fine.
 
 ---
 
-## 7. Session Scope (Web-Aware Scope)
+## 5. Session scope (web)
 
-### Core Characteristics
-- **1 Instance per HTTP Session:** A single bean instance is created for each HTTP Session and remains alive across multiple HTTP requests from the same user browser.
-- **Tied to `JSESSIONID`:** Spring tracks the session via the `JSESSIONID` cookie sent by the browser.
-- **Session Expiration:** The bean is destroyed when the session times out (configured via `server.servlet.session.timeout`) or is explicitly invalidated via `request.getSession().invalidate()`.
+- **1 object per HTTP session.** It stays alive across many requests of the same user's browser.
+- The session is found through the **`JSESSIONID`** cookie sent by the browser.
+- It is destroyed when the session **times out** (`server.servlet.session.timeout`, 30 minutes by default) or is ended with `request.getSession().invalidate()`.
 
-![Session Scope Lifecycle Flow](diagrams/session_scope_lifecycle_flow.svg)
+### Ways to declare it
 
-### Ways to Declare Session Scope
 ```java
-// Option 1: Standard annotation
+// Option 1: String literal
 @Scope("session")
 
-// Option 2: Constant
+// Option 2: constant
 @Scope(value = WebApplicationContext.SCOPE_SESSION)
 
-// Option 3: Composed annotation
+// Option 3: composed annotation (includes the proxy)
 @SessionScope
 ```
 
----
+### Example with logout
 
-### Code Example: Session Invalidation (`/logout`)
 ```java
 @Component
-@Scope("singleton") // Singleton User
+@Scope("singleton") // singleton User
 public class User {
 
     public User() {
@@ -502,9 +602,11 @@ public class User {
         System.out.println("User object hashCode: " + this.hashCode());
     }
 }
+```
 
+```java
 @RestController
-@Scope(value = "session") // Session-Scoped Controller
+@Scope(value = "session") // session-scoped controller
 @RequestMapping(value = "/api")
 public class TestController1 {
 
@@ -517,7 +619,7 @@ public class TestController1 {
 
     @PostConstruct
     public void init() {
-        System.out.println("TestController1 object hashCode: " + this.hashCode() 
+        System.out.println("TestController1 object hashCode: " + this.hashCode()
                 + " User object hashCode: " + user.hashCode());
     }
 
@@ -531,64 +633,125 @@ public class TestController1 {
     public ResponseEntity<String> logout(HttpServletRequest request) {
         System.out.println("end the session");
         HttpSession session = request.getSession();
-        session.invalidate(); // Ends the session!
+        session.invalidate(); // ends the session!
         return ResponseEntity.status(HttpStatus.OK).body("");
     }
 }
 ```
 
----
+![Session scope lifecycle](svgs/11-session-scope-lifecycle.svg)
 
-### Step-by-Step Execution Trace
+| Step | What happens | `TestController1` | `User` (singleton) |
+|---|---|---|---|
+| Startup | `User` is created, the controller is not | - | `254812619` |
+| 1st `/fetchUser` | new session A, new controller | `1476370807` | `254812619` |
+| 2nd `/fetchUser` | same cookie, same session A | `1476370807` (reused) | `254812619` |
+| `/logout` | `session.invalidate()`: session A ends | `1476370807` destroyed | `254812619` |
+| next `/fetchUser` | new session B, **brand new** controller | `754846954` | `254812619` (still the same) |
 
-#### Step 1: Application Startup
-- `User` is Singleton $\rightarrow$ eagerly created at startup (hashCode: `254812619`).
-- `TestController1` is Session $\rightarrow$ not created yet.
+### A realistic example: shopping cart
 
-#### Step 2: First Call to `/fetchUser` (Session A Created)
-- New HTTP session established.
-- `TestController1` instantiated with hashCode: `1476370807`.
-- Injected with singleton `User` (hashCode: `254812619`).
+```java
+@Component
+@SessionScope
+public class ShoppingCart implements Serializable {
+    private final List<Long> productIds = new CopyOnWriteArrayList<>();
+    public void add(Long id) { productIds.add(id); }
+    public List<Long> items() { return List.copyOf(productIds); }
+}
 
-#### Step 3: Second Call to `/fetchUser` (Same Session A)
-- Same browser session cookie passed.
-- Same `TestController1` reused (hashCode: `1476370807`).
+@RestController                        // a singleton, the proxy finds each user's own cart
+public class CartController {
+    @Autowired ShoppingCart cart;
 
-#### Step 4: Call to `/logout`
-- `session.invalidate()` is executed $\rightarrow$ Session A is terminated and `TestController1` (`1476370807`) is destroyed.
+    @PostMapping("/cart/{id}")
+    public List<Long> add(@PathVariable Long id) {
+        cart.add(id);
+        return cart.items();
+    }
+}
+```
 
-#### Step 5: Next Call to `/fetchUser` (Session B Created)
-- Previous session is gone. Spring establishes a **new HTTP Session**.
-- A **brand new `TestController1` instance** is created with hashCode: `754846954`!
-- The injected singleton `User` remains the same (`254812619`).
-
----
-
-## 8. Application Scope (Web-Aware Scope)
-
-### Core Characteristics
-- **1 Instance per `ServletContext`:** Created once for the entire web application lifecycle and shared across all servlets and filters.
-- **Ways to Declare:**
-  ```java
-  @Scope("application")
-  @Scope(value = WebApplicationContext.SCOPE_APPLICATION)
-  @ApplicationScope
-  ```
-
-### Difference between Singleton and Application Scope
-- **Singleton Scope:** Exactly **1 instance per Spring IoC Container (`ApplicationContext`)**.
-  - If a large enterprise web application has multiple IoC containers (e.g. multiple DispatcherServlets with parent and child contexts), each container creates its own Singleton instance!
-- **Application Scope:** Exactly **1 instance per `ServletContext`**, globally shared across all IoC containers within that web application.
-- **Practical Note:** In modern standalone Spring Boot applications, there is typically only one `ApplicationContext` per running process, so Application Scope behaves identically to Singleton and is **rarely used in practice**.
+**Good to know:**
+- Keep session beans **small**: one object per logged-in user stays in memory until logout or timeout.
+- They are **not automatically thread-safe**: two tabs of the same user can send requests at the same time.
+- With several servers, the session lives on only one of them. Use Spring Session (e.g. with Redis) or sticky sessions, and make the bean `Serializable`.
+- **Stateless REST APIs with JWT have no session**, so session scope isn't used there.
 
 ---
 
-## 9. Comprehensive Comparison Table of All 5 Scopes
+## 6. Application scope (web)
 
-| Scope | Context | Instance Created | Lifecycle Duration | Destruction Managed? | Common Use Cases |
-|---|---|---|---|---|---|
-| **`Singleton`** | Any Spring App | Once per IoC Container | Entire application lifecycle | Yes (`@PreDestroy`) | Stateless services, repositories, configurations |
-| **`Prototype`** | Any Spring App | Every injection / lookup | Caller controls lifecycle | **No** (Must cleanup manually) | Stateful calculation engines, temporary tasks |
-| **`Request`** | Web Applications | Once per HTTP request | Single request/response cycle | Yes (On request completion) | Request audit logs, user IP context, auth tokens |
-| **`Session`** | Web Applications | Once per HTTP session | User session (login to logout/timeout) | Yes (On session invalidation) | Shopping cart, user profile session data |
-| **`Application`** | Web Applications | Once per ServletContext | Entire web application deployment | Yes (On servlet context shutdown) | Global app config, shared runtime metrics |
+- **1 object per `ServletContext`**: created once, on first use, and shared across the entire web application.
+
+```java
+@Scope("application")
+@Scope(value = WebApplicationContext.SCOPE_APPLICATION)
+@ApplicationScope
+```
+
+### Singleton vs application
+
+![Singleton vs application scope](svgs/12-singleton-vs-application-scope.svg)
+
+- **Singleton:** 1 object per **IoC container** (`ApplicationContext`). If a web application has several containers (for example several DispatcherServlets with parent and child contexts), each one creates its **own** singleton.
+- **Application:** 1 object per **`ServletContext`**, shared by all IoC containers of that web application.
+- **In practice:** a standalone Spring Boot app normally has one `ApplicationContext`, so both behave the same, and application scope is **rarely used**.
+
+---
+
+## 7. Comparison of all 5 scopes
+
+| Scope | Where | Objects | Created | Lives until | `@PreDestroy`? | Use for |
+|---|---|---|---|---|---|---|
+| **singleton** | any app | 1 per IoC container | at startup | the application stops | yes | stateless services, repositories, configuration |
+| **prototype** | any app | 1 per injection / lookup | on demand | the caller drops it | **no** | stateful helpers, temporary tasks |
+| **request** | web | 1 per HTTP request | on first use in the request | the request ends | yes | audit info, user IP, request id |
+| **session** | web | 1 per HTTP session | on first use in the session | logout or timeout | yes | shopping cart, user settings |
+| **application** | web | 1 per ServletContext | on first use | the web application stops | yes | global config shared by several contexts |
+
+![Which scope to choose](svgs/13-which-scope-to-choose.svg)
+
+---
+
+## Key points
+
+- Scope = how many objects, how long they live, who shares them. The default is **singleton**.
+- Singletons are created at startup and shared by all threads: keep them **stateless**.
+- Prototype = a new object per injection. `@PreDestroy` is never called.
+- A prototype injected into a singleton is injected **once**. Use `ObjectProvider` (or `@Lookup`) to get a new one each time.
+- Request = one object per request, shared by all beans in that request. Session = one per user session.
+- A request or session bean inside a singleton needs a **scoped proxy**. Without one the application fails at startup.
+- `@RequestScope`, `@SessionScope` and `@ApplicationScope` already include the proxy. `@Scope("request")` doesn't.
+- The proxy chooses the real object on **every method call**.
+
+## Interview questions
+
+1. **What is the default scope of a Spring bean?**
+   Singleton: one object per IoC container.
+2. **Is a Spring singleton the same as the GoF singleton pattern?**
+   No. The pattern allows one object per class (per class loader). Spring creates one per container **and bean definition**, so two `@Bean` methods of the same class give two objects.
+3. **Are singleton beans thread-safe?**
+   No, Spring doesn't synchronize anything. They are safe as long as they are stateless.
+4. **Singleton vs prototype?**
+   Singleton: one shared object, created at startup, fully managed. Prototype: a new object for every injection or lookup, and Spring doesn't destroy it.
+5. **Is `@PreDestroy` called for prototype beans?**
+   No. Spring hands the object over and forgets it. The client has to clean up.
+6. **What happens when you inject a prototype into a singleton?**
+   It is injected once, when the singleton is created, so the same object is used forever. Use `ObjectProvider`, `@Lookup`, or a scoped proxy.
+7. **What happens when you inject a request-scoped bean into a singleton?**
+   Without a proxy, startup fails with `UnsatisfiedDependencyException` ("Scope 'request' is not active"). With `proxyMode = TARGET_CLASS` a proxy is injected, which delegates to the real object of the current request.
+8. **How does a scoped proxy know which object to use?**
+   On every method call it asks the scope for the bean. For request scope, Spring looks it up in the current request, which is bound to the thread.
+9. **Prototype vs request scope?**
+   Two injections in one request give two prototype objects, but only one request-scoped object. Request scope works only in web apps, and its destruction is managed.
+10. **Singleton vs application scope?**
+    One per IoC container vs one per `ServletContext`. They are effectively the same in a normal Spring Boot app.
+11. **Difference between `@Scope("request")` and `@RequestScope`?**
+    `@RequestScope` also sets `proxyMode = TARGET_CLASS`.
+12. **When is a session-scoped bean destroyed?**
+    When the session is invalidated (logout) or times out.
+13. **Can you use a request-scoped bean in an `@Async` method?**
+    Not directly: the new thread has no request bound to it. Pass the data you need as a parameter.
+14. **Can you create your own scope?**
+    Yes. Implement `org.springframework.beans.factory.config.Scope` and register it with `CustomScopeConfigurer` or `beanFactory.registerScope(...)`.
