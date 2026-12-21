@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600">
+<rect width="1000" height="600" fill="#ffffff"/>
+<text x="500.0" y="40.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="25" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Several implementations: which solution do I need?</text>
+<polygon points="270,79.0 495.0,135 270,191.0 45.0,135" fill="#fff"/>
+<path d="M269.8,78.6 Q382.8,106.2 495.0,134.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M268.9,79.0 Q380.8,106.8 494.0,134.0" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M494.9,135.4 Q381.8,162.5 270.2,191.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M495.2,134.8 Q384.2,161.4 270.9,190.5" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M269.6,190.5 Q157.2,163.6 44.6,135.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.3,190.7 Q157.7,161.4 43.9,134.3" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45.2,134.9 Q157.2,107.2 269.9,78.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45.7,135.5 Q156.6,107.3 270.1,79.9" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="270.0" y="130.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Can the choice be different</text>
+<text x="270.0" y="150.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">for each request?</text>
+<path d="M498.3,134.7 Q538.9,134.3 577.9,135.3" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M497.2,135.0 Q536.3,135.6 578.6,135.2" fill="none" stroke="#2f9e44" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,129.3 L578.0,135.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,140.7 L578.0,135.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="538.0" y="125.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="middle" font-weight="bold" xml:space="preserve">yes</text>
+<rect x="582" y="97" width="388" height="76" rx="10" fill="#b2f2bb"/>
+<path d="M592.8,96.6 Q776.6,97.3 960.2,96.9 Q970.7,97.9 969.9,107.3 Q968.7,135.6 970.3,164.0 Q970.6,172.6 959.8,173.3 Q774.6,172.9 591.3,172.2 Q581.1,173.5 581.3,162.5 Q581.7,136.1 581.2,106.9 Q582.1,97.8 595.6,97.7" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M591.3,96.7 Q775.3,98.8 961.5,95.9 Q969.0,96.1 969.1,107.0 Q970.4,133.9 968.4,162.7 Q969.6,173.2 961.4,173.6 Q776.1,173.6 592.6,171.6 Q583.3,173.9 583.2,164.0 Q581.5,134.5 580.7,107.4 Q580.6,95.6 594.1,95.9" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="776.0" y="130.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Solution 1: inject all</text>
+<text x="776.0" y="151.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Map&lt;String, Order&gt;, choose at runtime</text>
+<path d="M269.8,191.5 Q269.1,203.9 269.5,216.8" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M268.9,192.9 Q270.4,203.2 269.4,216.6" fill="none" stroke="#e03131" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M275.7,205.3 L270.0,217.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M264.3,205.3 L270.0,217.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="284.0" y="210.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="start" font-weight="bold" xml:space="preserve">no</text>
+<g opacity="0"><animate attributeName="opacity" values="1;1;0;0" keyTimes="0.0000;0.2114;0.2282;1.0000" dur="14.9s" repeatCount="indefinite"/><path d="M587.7,88.2 Q777.0,90.5 963.9,89.0 Q977.2,88.2 977.7,102.5 Q979.0,134.0 977.0,167.9 Q978.1,180.3 964.1,180.1 Q776.1,182.4 588.7,181.4 Q573.5,180.7 573.3,167.5 Q574.1,135.8 573.7,102.4 Q574.6,90.0 591.7,89.6" fill="none" stroke="#e8590c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M589.0,89.8 Q774.7,89.1 963.5,87.5 Q976.5,88.3 977.2,103.6 Q980.2,134.7 979.4,168.6 Q979.5,180.6 963.1,180.1 Q774.5,179.6 588.4,182.3 Q575.1,180.9 574.5,168.0 Q572.0,135.8 575.3,103.9 Q574.8,88.9 590.0,89.9" fill="none" stroke="#e8590c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<polygon points="270,219.0 495.0,275 270,331.0 45.0,275" fill="#fff"/>
+<path d="M269.8,219.4 Q383.3,246.8 494.9,275.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.5,218.2 Q381.2,245.7 496.0,275.7" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M494.6,275.4 Q383.4,303.3 269.8,331.1" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M494.1,273.8 Q384.2,303.5 270.1,332.0" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M269.9,331.4 Q158.1,302.5 44.7,274.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M269.4,331.2 Q156.6,302.7 44.1,276.0" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44.8,274.9 Q157.7,247.7 269.9,219.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45.0,275.1 Q157.6,245.3 269.9,218.2" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="270.0" y="270.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Does it depend on the</text>
+<text x="270.0" y="290.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">environment or configuration?</text>
+<path d="M497.4,275.4 Q537.4,275.0 578.3,275.1" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M497.6,275.0 Q538.2,276.0 577.1,275.1" fill="none" stroke="#2f9e44" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,269.3 L578.0,275.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,280.7 L578.0,275.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="538.0" y="265.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="middle" font-weight="bold" xml:space="preserve">yes</text>
+<rect x="582" y="237" width="388" height="76" rx="10" fill="#ffec99"/>
+<path d="M591.5,236.6 Q776.8,237.0 960.1,237.5 Q970.8,236.9 970.2,247.0 Q970.0,275.6 969.9,303.1 Q970.0,313.9 960.4,313.8 Q777.3,312.3 592.1,313.9 Q582.7,312.3 581.2,302.9 Q580.7,274.2 581.1,247.3 Q582.6,237.8 594.3,237.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M592.5,235.9 Q777.8,239.2 959.1,238.4 Q969.7,237.0 971.6,248.1 Q968.4,274.7 970.0,302.5 Q969.0,312.4 960.7,311.5 Q776.3,312.7 590.5,312.5 Q582.4,313.0 580.6,304.6 Q583.4,277.3 580.7,246.2 Q580.5,237.9 594.3,235.8" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="776.0" y="270.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">Solution 2: create only one</text>
+<text x="776.0" y="291.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Bean + @Value, or @ConditionalOnProperty</text>
+<path d="M269.9,332.5 Q270.6,344.1 269.6,357.5" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.2,332.5 Q268.5,342.9 270.5,356.8" fill="none" stroke="#e03131" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M275.7,345.3 L270.0,357.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M264.3,345.3 L270.0,357.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="284.0" y="350.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="start" font-weight="bold" xml:space="preserve">no</text>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.2282;0.2450;0.4128;0.4295;1.0000" dur="14.9s" repeatCount="indefinite"/><path d="M587.1,229.9 Q776.4,229.9 963.2,229.7 Q977.1,229.7 977.9,242.7 Q978.2,276.3 977.5,306.3 Q978.1,320.5 963.2,320.3 Q774.7,320.1 587.6,320.6 Q574.5,320.6 574.0,306.4 Q573.5,273.6 573.5,242.0 Q574.5,229.1 590.4,228.9" fill="none" stroke="#e8590c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M589.4,227.7 Q777.5,228.7 964.0,230.1 Q977.7,229.0 978.6,244.5 Q977.2,276.6 978.7,307.4 Q977.7,320.5 962.6,319.8 Q773.9,322.2 587.2,319.9 Q572.7,322.1 575.2,307.5 Q573.0,273.8 573.3,242.9 Q572.9,228.8 590.2,230.5" fill="none" stroke="#e8590c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<polygon points="270,359.0 495.0,415 270,471.0 45.0,415" fill="#fff"/>
+<path d="M270.6,359.1 Q382.0,387.8 494.8,414.8" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M268.8,358.7 Q382.4,387.0 494.3,415.0" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M494.4,414.7 Q381.8,442.8 269.5,470.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M494.5,414.4 Q382.8,443.1 270.6,471.4" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.3,471.5 Q157.3,442.7 45.6,414.6" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.5,471.3 Q155.9,444.2 45.9,415.3" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45.3,415.4 Q156.9,387.0 270.0,359.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45.7,415.8 Q157.8,388.4 270.4,359.5" fill="none" stroke="#1e1e1e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="270.0" y="410.5" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">Is there one normal case</text>
+<text x="270.0" y="430.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="15" fill="#1e1e1e" text-anchor="middle" font-weight="normal" xml:space="preserve">and a few exceptions?</text>
+<path d="M497.7,414.4 Q537.3,414.7 577.5,415.4" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M498.1,415.3 Q538.5,415.7 578.0,413.8" fill="none" stroke="#2f9e44" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,409.3 L578.0,415.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M566.3,420.7 L578.0,415.0" fill="none" stroke="#2f9e44" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="538.0" y="405.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#2f9e44" text-anchor="middle" font-weight="bold" xml:space="preserve">yes</text>
+<rect x="582" y="377" width="388" height="76" rx="10" fill="#a5d8ff"/>
+<path d="M592.6,377.5 Q776.0,377.1 960.3,376.1 Q970.5,376.5 969.1,386.5 Q970.7,414.1 970.5,444.0 Q970.0,452.8 960.0,453.4 Q776.8,453.4 592.3,452.2 Q581.3,452.5 582.5,442.6 Q582.2,413.5 581.1,386.5 Q582.3,377.4 595.4,376.6" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M592.1,376.9 Q775.8,375.2 961.3,376.0 Q971.5,378.4 968.5,386.9 Q971.5,417.2 969.8,442.3 Q969.1,454.4 959.1,453.3 Q774.3,453.1 593.4,451.8 Q583.0,453.0 583.2,443.7 Q580.7,416.9 582.0,385.5 Q580.4,377.0 594.8,376.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="776.0" y="410.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Primary for the default</text>
+<text x="776.0" y="431.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Qualifier for the exceptions</text>
+<path d="M269.6,471.8 Q269.7,485.1 269.4,497.3" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270.8,471.1 Q271.5,485.3 271.0,496.5" fill="none" stroke="#e03131" stroke-width="1.2100000000000002" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M275.7,485.3 L270.0,497.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M264.3,485.3 L270.0,497.0" fill="none" stroke="#e03131" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="284.0" y="490.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="14" fill="#e03131" text-anchor="start" font-weight="bold" xml:space="preserve">no</text>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.4295;0.4463;0.6141;0.6309;1.0000" dur="14.9s" repeatCount="indefinite"/><path d="M587.7,368.8 Q777.5,369.3 963.7,368.9 Q977.6,368.1 977.2,383.7 Q977.4,416.3 977.5,446.5 Q978.0,460.4 963.7,461.9 Q777.2,461.9 588.3,461.8 Q574.9,461.1 574.4,446.1 Q574.7,414.9 574.5,383.3 Q573.6,368.1 591.9,368.3" fill="none" stroke="#e8590c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M587.9,368.5 Q775.0,370.1 965.5,368.2 Q978.5,368.4 978.2,382.7 Q976.4,413.4 977.1,448.3 Q978.0,460.1 965.3,462.6 Q775.8,459.3 587.0,459.7 Q573.5,459.7 573.2,446.2 Q574.3,416.9 574.8,382.7 Q573.7,369.1 590.6,368.5" fill="none" stroke="#e8590c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="85" y="500" width="370" height="70" rx="10" fill="#e9ecef"/>
+<path d="M94.1,499.6 Q271.4,498.9 445.0,500.3 Q455.7,499.4 454.5,509.5 Q454.7,534.8 455.9,560.7 Q455.7,569.0 444.1,570.4 Q271.2,569.9 95.2,569.0 Q84.8,570.9 85.7,560.7 Q86.4,534.2 84.2,509.3 Q85.0,500.4 98.9,500.4" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M95.5,500.8 Q269.8,500.2 443.5,500.9 Q454.1,501.3 455.5,509.4 Q453.2,533.8 455.4,560.6 Q453.8,568.6 445.1,570.3 Q269.5,568.7 95.3,568.4 Q84.4,569.9 86.5,560.5 Q86.8,534.9 84.2,509.2 Q86.5,500.7 97.4,498.5" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="270.0" y="530.2" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">@Qualifier</text>
+<text x="270.0" y="551.0" font-family="Virgil, Excalifont, 'Comic Sans MS', 'Segoe Print', 'Chalkboard SE', cursive" font-size="16" fill="#1e1e1e" text-anchor="middle" font-weight="bold" xml:space="preserve">always exactly this one</text>
+<g opacity="1"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0.0000;0.6309;0.6477;1.0000" dur="14.9s" repeatCount="indefinite"/><path d="M91.0,492.3 Q269.8,491.3 449.3,492.9 Q462.5,491.1 462.7,505.8 Q463.5,534.1 463.6,564.5 Q463.0,577.4 449.9,577.6 Q271.0,577.2 90.4,578.5 Q76.6,578.9 77.0,563.4 Q76.2,534.8 77.3,506.9 Q76.3,491.8 93.4,492.9" fill="none" stroke="#e8590c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M89.9,490.6 Q267.9,491.5 450.3,493.2 Q463.7,493.6 464.4,505.5 Q461.5,537.1 463.8,562.5 Q463.5,577.6 448.6,577.5 Q268.4,575.6 90.3,577.5 Q78.5,576.8 78.5,563.1 Q76.3,536.5 78.0,505.8 Q75.6,491.9 93.6,493.3" fill="none" stroke="#e8590c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

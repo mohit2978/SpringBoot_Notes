@@ -1,28 +1,24 @@
-# 001 — Introduction to Spring Boot
+# 001: Introduction to Spring Boot
 
----
+![From Servlets to Spring Boot](svgs/01-from-servlets-to-spring-boot.svg)
 
 ## 1. Servlet & Servlet Container
 
-Before we talk about Spring or Spring Boot, first we need to understand about **"SERVLET"** and **"Servlet Container"**.
+Before we talk about Spring or Spring Boot, we first need to understand **Servlet** and **Servlet Container**. They provide the foundation for building web applications.
 
-- Provide foundation for building web applications.
-- Servlet is a Java Class, which handles client request, processes it and returns the response.
-- And Servlet Container are the ones which manages the Servlets.
+- A **Servlet** is a Java class that handles a client request, processes it and returns the response.
+- A **Servlet Container** manages the servlets: it creates them, calls them and destroys them. Example: **Tomcat**.
+- A **Server** is basically the software that helps you give your program to the world. Tomcat is a web server and a servlet container in one, so in Java we often use the words interchangeably.
 
-![Servlet Architecture](diagrams/servlet_architecture.svg)
+![Servlet and servlet container](svgs/02-servlet-container-flow.svg)
 
-> **One Servlet can have only 1 Get, Post, Put, Delete Request only.**
-
-**Servlet Container** is the one that manages the Servlets! E.g. Tomcat — So Server is known as Servlet Container. So Server contains the Servlets.
-
-**Server** is basically a software that helps you give your program to the world!
+> **One servlet has only one `doGet`, one `doPost`, one `doPut` and one `doDelete`.** If it has to serve several paths, you need `if/else` inside the method.
 
 ---
 
-## 2. Servlet Mapping via Web.xml
+## 2. Servlet mapping via web.xml
 
-![Servlet Web.xml Mapping](diagrams/servlet_webxml_mapping.svg)
+![web.xml mapping](svgs/03-webxml-mapping.svg)
 
 **Servlet1:**
 
@@ -75,7 +71,7 @@ public class DemoServlet2 extends HttpServlet {
 }
 ```
 
-**Web.xml:**
+**web.xml:**
 
 ```xml
 <!-- my first servlet configuration below-->
@@ -103,47 +99,46 @@ public class DemoServlet2 extends HttpServlet {
 </servlet-mapping>
 ```
 
-> **Web.xml is culprit.** It is the place where we used to do a lot of things: filtering, mapping etc. So it was a very large file!
+**With web.xml, Tomcat knows which servlet to call.** But web.xml is also the culprit: mapping, filters and lots of other things all went into this one place, so it became a very large file.
+
+> **`@WebServlet` and web.xml are two alternatives.** You need only one of them for a servlet. The annotation exists since Servlet 3.0; before that, web.xml was the only way.
 >
-> **Using Web.xml, Tomcat knows which Servlet to call!**
+> **Watch out:** `getPathInfo()` returns the part matched by `/*`. With the exact patterns from this web.xml, or for the plain URL `/demoservletone`, it returns `null` and `requestPathInfo.equals(...)` throws a `NullPointerException`. The `if/else` works with the `/demoservletone/*` pattern.
 
 ---
 
-## 3. Spring Framework — Solving Servlet Challenges
+## 3. Spring Framework: solving the servlet challenges
 
-**Spring Framework** solves challenges which exist with Servlets.
+![Servlet problems and Spring solutions](svgs/04-servlet-problems-spring-solutions.svg)
 
-### Problems with Servlets:
+**a) web.xml gets too big**
+- Over time it becomes very difficult to manage and understand.
+- Spring introduced **annotation-based configuration**, right next to the code.
 
-#### a) Removal of web.xml
-- This `web.xml` over time becomes too big and becomes very difficult to manage and understand.
-- Spring framework introduced **Annotations based configuration**.
+**b) Object creation: Inversion of Control (IoC)**
+- Servlets depend on the servlet container to create the object and maintain its lifecycle.
+- IoC is a more flexible way to manage objects, their dependencies and their lifecycle. **Dependency Injection (DI) is how Spring implements IoC.**
 
-#### b) Inversion of Control (IoC) → DI is implementation of IoC
-- Servlets depend on Servlet container to create object and maintain its lifecycle.
-- IoC is more flexible way to manage object dependencies and its lifecycle (through Dependency Injection).
+**c) Unit testing is much harder**
+- Because the object is created by the servlet container, mocking is not easy.
+- Spring's dependency injection makes unit testing very easy.
 
-#### c) Unit Testing is much harder
-- As the object creation depends on Servlet container, mocking is not easy. Which makes Unit testing process harder.
-- Spring dependency injection facility makes the Unit testing very easy.
+**d) Difficult to manage REST APIs**
+- Handling different HTTP methods, request parameters and path mappings by hand makes the code difficult to understand.
+- Spring MVC provides an organised approach, which makes it easy to build RESTful APIs.
 
-#### d) Difficult to manage REST APIs
-- Handling different HTTP methods, request parameters, path mapping makes code little difficult to understand.
-- Spring MVC provides an organised approach to handle the requests and it's easy to build RESTful APIs.
-
-> There are many other areas where Spring framework makes developer life easy such as: integration with other technology like hibernate, adding security etc…
-
-> *For IoC see diagram on Next page*
+There are many other areas where Spring makes a developer's life easier, such as integration with Hibernate or adding security.
 
 ---
 
-## 4. Dependency Injection (IoC) — Core Feature of Spring
+## 4. Dependency Injection: the core feature of Spring
 
-The most important feature of Spring framework is **DEPENDENCY INJECTION** or **Inversion of Control (IoC)**.
+The most important feature of the Spring Framework is **Dependency Injection**, based on **Inversion of Control (IoC)**.
 
-![Dependency Injection](diagrams/dependency_injection.svg)
+- **IoC** is the principle: *you don't create your objects, the framework does.*
+- **DI** is the technique: *the framework hands the needed objects over to your class.*
 
-### Without Dependency Injection:
+### Without Dependency Injection
 
 ```java
 public class Payment {
@@ -163,123 +158,14 @@ public class User {
 }
 ```
 
-**Payment class is creating an instance of User class**, and there is one major problem with this — **Tight coupling**: Now payment class is tightly coupled with User class.
+![Without DI: tight coupling](svgs/05-without-di-tight-coupling.svg)
 
-**How?**
-- Suppose I want to write Unit test cases for Payment `getSenderDetails()` method, but now I can **not easily MOCK** "User" object, as Payment class is creating new object of User, so it will invoke the method of User class too.
-- Suppose in future, we have different types of User like "admin", "Member" etc., then with this logic, I can not change the user dynamically. (User user = new AdminUser? → need to change it!!)
+`Payment` creates the `User` object itself. The major problem is **tight coupling**: `Payment` is glued to `User`.
 
-> *First see below — Mocking means we create a new object, then we will not be able to mock. Also discussed on next page.*
+- **Testing:** suppose I want to unit test `getSenderDetails()`. I can't easily **mock** `User`, because `Payment` creates a new one, so the real `User` method is always called.
+- **Flexibility:** suppose we later have different types of users, like `AdminUser` or `MemberUser`. I can't change the user dynamically. I have to edit `Payment` (`User sender = new AdminUser()`).
 
----
-
-## 5. Mocking in Spring Boot
-
-In Spring Boot (and more generally in Spring Framework), **mocking** refers to the practice of simulating the behavior of dependencies in unit tests, rather than using actual implementations of those dependencies. This helps isolate the unit being tested and focus on testing its logic without requiring external systems, like databases or web services, to be available or interact with.
-
-Mocking is often done using frameworks like **Mockito**, which allows you to create mock objects for dependencies and define their behavior.
-
-### Why Mocking is Useful:
-
-- **Isolation:** You can test your component independently of its dependencies, ensuring that failures in the dependencies do not interfere with testing the component itself.
-- **Speed:** You don't need to wait for database queries, network requests, or other slow external services.
-- **Control:** You can simulate different behaviors of dependencies (like throwing exceptions or returning specific values) to test how your component handles them.
-
-Suppose you have a service class that depends on a repository:
-
-```java
-@Service
-public class MyService {
-    @Autowired
-    private MyRepository myRepository;
-
-    public String processData() {
-        MyEntity entity = myRepository.findById(1L);
-        return "Processed: " + entity.getName();
-    }
-}
-```
-
-In a test, you might want to mock `MyRepository` so it doesn't actually interact with the database:
-
-```java
-@RunWith(SpringRunner.class)
-@SpringBootTest
-public class MyServiceTest {
-
-    @MockBean
-    private MyRepository myRepository; // Mocked version of MyRepository
-
-    @Autowired
-    private MyService myService; // Service to be tested
-
-    @Test
-    public void testProcessData() {
-        // Define behavior of mock repository
-        MyEntity mockEntity = new MyEntity(1L, "Mock Entity");
-        Mockito.when(myRepository.findById(1L)).thenReturn(mockEntity);
-
-        // Call the method to be tested
-        String result = myService.processData();
-
-        // Verify the result
-        assertEquals("Processed: Mock Entity", result);
-    }
-}
-```
-
-> *2 — fixed the result of External Repository*
-
-### Key Points:
-- `@MockBean` is used to create a mock of a Spring bean (like `MyRepository`) and inject it into the context. This is useful in Spring Boot tests to replace real dependencies with mocks.
-- `Mockito.when()` defines the behavior of the mock object when specific methods are called on it.
-- The test can now verify the behavior of `MyService` without needing the actual database.
-
-Mocking allows you to focus on the unit of work (the service in this case) without worrying about the actual behavior of its dependencies.
-
----
-
-## 6. Why Mocking Doesn't Work with `new`?
-
-> *Why mocking doesn't work with new??*
-
-No, if you create a new instance of `MyRepository` using `new()` in your test (like `new MyRepository()`), you **won't** be able to mock it effectively. This is because the mocking framework, like Mockito, needs to intercept the actual creation of the object and replace it with a mocked version to simulate behavior.
-
-When you use `new` to create an object, you bypass the Spring context (and mocking tools like Mockito) entirely, which means the object is a regular, real instance, not a mock. This makes it impossible for Mockito to replace or control the behavior of the object.
-
-### Why Doesn't `new()` Work for Mocking?
-
-Mocking frameworks like **Mockito** work by creating a proxy or subclass of the real object (or interface) and then injecting that proxy into the Spring context. When you use `new()` directly, you are instantiating a regular object that Mockito has no control over. It doesn't know that it should be mocked.
-
-### Correct Way to Mock a Spring Bean:
-
-In Spring, you typically mock beans in a test using annotations like `@MockBean` or `@Mock`, depending on the situation.
-
-1. `@MockBean`: For mocking Spring beans in tests, use the `@MockBean` annotation. This will create a mock of the bean that Spring manages, and the mocked bean will be injected into your service (or other classes) during the test.
-
-### What Happens if You Use `new()`?
-
-If you do something like:
-```java
-MyRepository myRepository = new MyRepository();
-```
-
-In this case:
-- `MyRepository` is **not** a mock, and no mocking behavior is applied.
-- It will be a real instance of `MyRepository` (assuming you have a constructor for it) and will not be controlled by Mockito. So, any mock setup (e.g., `Mockito.when(...)`) will not work on this object.
-- If `MyService` uses this `myRepository` instance, it will be using the real `MyRepository` class, which defeats the purpose of mocking (isolating the test from real dependencies).
-
-### Conclusion:
-
-To mock dependencies in a Spring test, you should use **Spring's** `@MockBean` or **Mockito's** `@Mock` (for non-Spring tests), rather than directly creating an object with `new`. This allows the mocking framework to properly intercept and control the behavior of the mock object.
-
-In this case:
-- `@MockBean` makes sure that Spring injects a mock of `MyRepository` into `MyService`, instead of the real implementation.
-- Mockito intercepts calls to `myRepository.findById(1L)` and returns the `mockEntity` instead of querying the actual database.
-
----
-
-## 7. With Dependency Injection:
+### With Dependency Injection
 
 ```java
 @Component
@@ -302,58 +188,174 @@ public class User {
 }
 ```
 
-> **@Component:** tells Spring that you have to manage this class or bean.
-> **@Autowired:** tells Spring to resolve and add this object dependency.
+![With DI: loose coupling](svgs/06-with-di-loose-coupling.svg)
 
-> *Whatever Bean needs to be managed by Spring, need to put @Component over that!!*
+- **`@Component`** tells Spring: *you have to manage this class.* The object Spring creates is called a **bean**. Whatever Spring should manage needs `@Component` (or a specialised form like `@Service`, `@Repository`, `@Controller`).
+- **`@Autowired`** tells Spring: *find this dependency and put it in here.*
 
----
-
-## 8. Spring INTEGRATION — Another Important Feature
-
-The another important feature of Spring framework is lots of **INTEGRATION** available with other frameworks.
-
-This allows Developers to choose different combination of technologies and framework which best fits their requirements like:
-
-- Integration with Unit testing framework like Junit or Mockito.
-- Integration with Data Access framework like Hibernate, JDBC, JPA etc.
-- Integration with Asynchronous programming.
-- Similar way, it has different integration available for:
-  - Caching
-  - Messaging
-  - Security etc.
+> **Better in real projects: constructor injection.** The field can be `final`, and in a test you can simply write `new Payment(mockUser)`, without Spring. `@Autowired` isn't needed when there is only one constructor.
+>
+> ```java
+> @Component
+> public class Payment {
+>     private final User sender;
+>
+>     public Payment(User sender) { this.sender = sender; }
+> }
+> ```
 
 ---
 
-## 9. Spring MVC — DispatcherServlet Architecture
+## 5. Mocking
 
-![Spring MVC DispatcherServlet](diagrams/spring_mvc_dispatcher.svg)
+**Mocking** means simulating the behaviour of a dependency in a unit test instead of using the real one. The test then checks only the logic of one class, without a database or an external web service. The usual framework is **Mockito**.
 
-> *In Spring, DispatcherServlet is also called "First Controller"*
+**Why it is useful:**
+- **Isolation:** a failure in a dependency doesn't break the test of your class.
+- **Speed:** no waiting for database queries or network requests.
+- **Control:** you can simulate anything: specific return values, exceptions, timeouts.
 
-**Flow:**
-1. **Choose the controller** → Uses HandlerMapping
-2. **Create an Instance** → IoC (Initiate an instance of Controller along with its dependencies)
-3. **Invokes Controller method** → Respective API get invoked
-4. **Response**
+Suppose a service depends on a repository:
 
-> We have to deploy our application here (Create a WAR & deploy to this)
+```java
+@Service
+public class MyService {
+    @Autowired
+    private MyRepository myRepository;
 
-> *In Servlet, Tomcat used to tell where to get which mapping. But here DispatcherServlet tells (In Spring)*
+    public String processData() {
+        MyEntity entity = myRepository.findById(1L);
+        return "Processed: " + entity.getName();
+    }
+}
+```
+
+In the test we replace `MyRepository`, so the database is never touched:
+
+```java
+@SpringBootTest
+public class MyServiceTest {
+
+    @MockBean
+    private MyRepository myRepository; // mocked version of MyRepository
+
+    @Autowired
+    private MyService myService; // the service to be tested
+
+    @Test
+    public void testProcessData() {
+        // define the behaviour of the mock: we fix the result of the external repository
+        MyEntity mockEntity = new MyEntity(1L, "Mock Entity");
+        Mockito.when(myRepository.findById(1L)).thenReturn(mockEntity);
+
+        // call the method to be tested
+        String result = myService.processData();
+
+        // verify the result
+        assertEquals("Processed: Mock Entity", result);
+    }
+}
+```
+
+- `@MockBean` creates a mock and puts it into the Spring context **instead of** the real bean, so it gets injected into `MyService`.
+- `Mockito.when(...)` defines what the mock answers when a specific method is called.
+
+> **Versions:**
+> - The original example used `@RunWith(SpringRunner.class)`. That was needed for JUnit 4. With JUnit 5 (Spring Boot 2.4+), leave it out.
+> - Since Spring Boot 3.4, `@MockBean` is deprecated. Use **`@MockitoBean`** instead, with the same idea.
+> - With Spring Data JPA, `findById` returns an `Optional`, so there you write `thenReturn(Optional.of(mockEntity))`.
+
+**Even simpler and much faster: a plain unit test without Spring**
+
+```java
+@ExtendWith(MockitoExtension.class)
+class MyServiceTest {
+    @Mock MyRepository myRepository;
+    @InjectMocks MyService myService;      // Mockito puts the mock into the service
+
+    @Test
+    void processesData() {
+        when(myRepository.findById(1L)).thenReturn(new MyEntity(1L, "Mock Entity"));
+        assertEquals("Processed: Mock Entity", myService.processData());
+    }
+}
+```
+
+### Why doesn't mocking work with `new`?
+
+![Why mocking needs DI](svgs/07-mocking-new-vs-injected.svg)
+
+A mock is a **special object** that Mockito creates (a generated subclass of your class or interface). `new` always gives you a **regular, real object**:
+
+```java
+MyRepository myRepository = new MyRepository();
+```
+
+- This object is **not** a mock, so `Mockito.when(...)` doesn't work on it.
+- If the `new` is **inside `MyService`**, the test has no way to replace it. The service uses the real `MyRepository`, which defeats the purpose of the test.
+
+**So the class must receive its dependency from outside.** Then the test can pass in a mock: with `@MockBean` / `@MockitoBean` in Spring tests, or with `@Mock` in plain unit tests.
+
+> Newer Mockito versions *can* intercept constructors (`mockConstruction`). That is a last resort for legacy code. Needing it is usually a sign that the class should use dependency injection.
 
 ---
 
-## 10. Spring MVC Project Structure
+## 6. Integration: another important feature of Spring
 
-![Spring MVC Project](diagrams/spring_mvc_project.svg)
+Spring offers lots of ready-made **integrations** with other frameworks. Developers can choose the combination of technologies that best fits their requirements.
 
-### pom.xml (Spring MVC):
+![Spring integrations](svgs/08-spring-integrations.svg)
+
+- Unit testing: JUnit, Mockito
+- Data access: Hibernate, JDBC, JPA
+- Asynchronous programming
+- Caching, messaging, security, and more
+
+---
+
+## 7. Spring MVC: the DispatcherServlet
+
+![DispatcherServlet flow](svgs/09-dispatcherservlet-flow.svg)
+
+1. **Choose the controller:** it uses the `HandlerMapping`.
+2. **Get the instance:** from the IoC container, along with its dependencies.
+3. **Invoke the controller method:** the respective API is called.
+4. **Response** goes back to the client.
+
+- The DispatcherServlet is called the **Front Controller**: it is the first stop for every request.
+- **With servlets**, Tomcat decided (with web.xml) which servlet handles a URL. **In Spring MVC**, Tomcat sends everything to the DispatcherServlet, and *it* decides which method handles it.
+- The application is still deployed to Tomcat: we create a **WAR** and deploy it there.
+
+> **Precisely:** controllers are singletons. The IoC container creates them once at startup, not for every request. In step 2 the DispatcherServlet only picks up the existing object.
+
+### HandlerMapping: what does it do?
+
+The **HandlerMapping** helps the DispatcherServlet find the right **controller method** for a request:
+
+1. The DispatcherServlet receives an HTTP request.
+2. It asks the HandlerMapping, which compares the URL, the HTTP method, headers etc. with the known mappings.
+3. It returns a **HandlerExecutionChain**: the handler (usually a controller method) plus the interceptors for it.
+
+| Type | How it maps |
+|---|---|
+| **RequestMappingHandlerMapping** | by `@RequestMapping`, `@GetMapping` etc. The most common one |
+| **SimpleUrlHandlerMapping** | URL patterns to handler beans (used for static resources, for example) |
+| **BeanNameUrlHandlerMapping** | the bean's name is the URL |
+
+---
+
+## 8. A Spring MVC project
+
+Here is everything we had to write ourselves **before Spring Boot**.
+
+**pom.xml:**
 
 ```xml
 <modelVersion>4.0.0</modelVersion>
 <groupId>com.conceptandcoding</groupId>
 <artifactId>learningspringboot</artifactId>
 <version>0.0.1-SNAPSHOT</version>
+<packaging>war</packaging>
 <name>springboot application</name>
 <description>project for learning springboot</description>
 <dependencies>
@@ -363,9 +365,10 @@ This allows Developers to choose different combination of technologies and frame
         <version>6.1.4</version>
     </dependency>
     <dependency>
-        <groupId>javax.servlet</groupId>
-        <artifactId>servlet-api</artifactId>
-        <version>2.5</version>
+        <groupId>jakarta.servlet</groupId>
+        <artifactId>jakarta.servlet-api</artifactId>
+        <version>6.0.0</version>
+        <scope>provided</scope>
     </dependency>
     <dependency>
         <groupId>junit</groupId>
@@ -376,7 +379,9 @@ This allows Developers to choose different combination of technologies and frame
 </dependencies>
 ```
 
-### Controller class:
+> **Corrected:** the original used `javax.servlet:servlet-api:2.5` together with Spring 6.1.4. That doesn't work, because **Spring 6 needs `jakarta.servlet`**. It's a perfect example of the version headache that Spring Boot takes away. `provided` means Tomcat supplies the library at runtime.
+
+**Controller class:**
 
 ```java
 @Controller
@@ -386,21 +391,22 @@ public class PaymentController {
     PaymentDAO paymentService;
 
     @GetMapping("/payment")
+    @ResponseBody                 // return the text itself, not the name of a view
     public String getPaymentDetails() {
         return paymentService.getDetails();
     }
 }
 ```
 
-> *Unlike Servlet, we can have Multiple GET APIs — and not if/else!*
->
-> To be used for: `/api/user`, `/api/system`, `/api/admin`
->
-> In Servlet, used to do all in `/api/` handle method (HttpServletRequest req){if (){} else{}}
->
-> In Spring MVC, we have 3 separate methods for these — no if/else in Controller
+> With a plain `@Controller`, a returned `String` is treated as the **name of a view** (e.g. a JSP). `@ResponseBody` sends the value itself. `@RestController` = `@Controller` + `@ResponseBody`.
 
-### Config class (In Spring MVC we have to create this):
+**Unlike a servlet, a controller can have many GET methods, with no if/else:**
+
+![if/else vs controller methods](svgs/10-servlet-ifelse-vs-controller-methods.svg)
+
+For `/api/user`, `/api/system` and `/api/admin`, a servlet mapped to `/api/*` does everything in one method with `if (...) {} else {}`. In Spring MVC we write 3 separate methods.
+
+**Config class** (in Spring MVC we have to create this):
 
 ```java
 @Configuration
@@ -411,7 +417,7 @@ public class AppConfig {
 }
 ```
 
-### Dispatcher Servlet class:
+**DispatcherServlet class** (it replaces web.xml):
 
 ```java
 public class MyApplicationInitializer extends
@@ -424,53 +430,27 @@ public class MyApplicationInitializer extends
 
     @Override
     protected Class<?>[] getServletConfigClasses() {
-        return new Class[]{AppConfig.class};  // → tell Config class
+        return new Class[]{AppConfig.class};  // → points to the config class
     }
 
     @Override
     protected String[] getServletMappings() {
-        return new String[]{"/"};  // → telling all request config by /
+        return new String[]{"/"};  // → all requests go to the DispatcherServlet
     }
 }
 ```
 
-> Can create 3 separate methods for the handle request
-
 ---
 
-## 11. HandlerMapping — What Does It Do?
+## 9. Advantages of Spring Boot
 
-In the context of a Spring-based web application, **Handler Mapping** is a mechanism that helps the **DispatcherServlet** (the front controller in Spring MVC) to determine which **controller method** to invoke for a specific HTTP request.
+**Spring Boot** solves the challenges that exist with Spring MVC.
 
-Here's how it works in a Spring MVC application:
+![What Spring Boot removes](svgs/11-what-spring-boot-removes.svg)
 
-1. **DispatcherServlet** receives an HTTP request.
-2. It needs to figure out which controller method should handle this request.
-3. The DispatcherServlet delegates this responsibility to a **HandlerMapping**.
+### 1. Dependency management
 
-### What does HandlerMapping do?
-
-- HandlerMapping's job is to match the incoming request URL (and other information like HTTP method, headers, etc.) with the appropriate handler (usually a controller method) that can process the request.
-- It returns a **HandlerExecutionChain**, which contains the handler and any associated interceptors.
-
-### Types of HandlerMapping
-
-Spring provides different types of HandlerMapping implementations:
-
-- **RequestMappingHandlerMapping**: This is the most common one and is used when you use annotations like `@RequestMapping`, `@GetMapping`, etc., in your controllers.
-- **SimpleUrlHandlerMapping**: A more basic mapping that maps specific URL patterns to handler beans.
-- **BeanNameUrlHandlerMapping**: Maps the URL pattern to the bean name.
-
----
-
-## 12. Advantages of Spring Boot
-
-![Spring Boot Advantages](diagrams/springboot_advantages.svg)
-
-**Spring Boot**, solve challenges which exists with Spring MVC.
-
-### 1. Dependency Management
-No need for adding different dependencies separately and also their compatible version headache.
+No need to add many dependencies separately, and no headache with compatible versions.
 
 ```xml
 <parent>
@@ -479,31 +459,19 @@ No need for adding different dependencies separately and also their compatible v
     <version>3.2.3</version>
     <relativePath/> <!-- lookup parent from repository -->
 </parent>
-<groupId>com.conceptandcoding</groupId>
-<artifactId>learningspringboot</artifactId>
-<version>0.0.1-SNAPSHOT</version>
-<name>springboot application</name>
-<description>project for learning springboot</description>
-<properties>
-    <java.version>17</java.version>
-</properties>
-<dependencies>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-web</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-test</artifactId>
-        <scope>test</scope>
-    </dependency>
-</dependencies>
+...
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>   <!-- no version needed -->
+</dependency>
 ```
 
-### 2. Auto Configuration
-No need for separately configuring "DispatcherServlet", "AppConfig", "EnableWebMvc", "ComponentScan". Spring Boot adds internally by-default.
+- **`spring-boot-starter-parent`** knows the matching versions of all libraries. You state only **one** version: that of Spring Boot.
+- A **starter** bundles everything for a purpose. `spring-boot-starter-web` brings Spring MVC, Tomcat, Jackson (JSON) and more.
 
-> *But if you want to change default value, we can change that too!*
+### 2. Auto-configuration
+
+No need to configure the `DispatcherServlet`, `AppConfig`, `@EnableWebMvc` or `@ComponentScan` separately. Spring Boot takes care of it by default. If you want a different value, you can override it.
 
 ```java
 @SpringBootApplication
@@ -514,33 +482,48 @@ public class SpringbootApplication {
 }
 ```
 
-> **Has EnableWebMvc, ComponentScan, and all other configurations!**
->
-> No Dispatcher Servlet to write here in Spring Boot.
+`@SpringBootApplication` combines **three** annotations:
 
-### 3. Embedded Server *(Very Important!)*
+| Annotation | What it does |
+|---|---|
+| `@SpringBootConfiguration` | a `@Configuration` class: you can define `@Bean`s here |
+| `@EnableAutoConfiguration` | looks at the classpath and configures what it finds (Tomcat, DispatcherServlet, JSON, DataSource, ...) |
+| `@ComponentScan` | finds your `@Component`s in **this package and below** |
 
-In traditional Spring MVC application, we need to build a WAR file, which is a packaged file containing your application's classes, JSP pages, configuration files, and dependencies. Then we need to deploy this WAR file to a servlet container like Tomcat.
+> **Correction:** it does **not** contain `@EnableWebMvc`. Spring MVC is set up by auto-configuration. If you add `@EnableWebMvc` yourself, you take full control and **switch off** Boot's MVC defaults (static resources, formatters, etc.). To customise something, implement `WebMvcConfigurer` *without* `@EnableWebMvc`.
 
-But in Spring Boot, Servlet container is already embedded, we don't have to do all this stuff. Just run the application, that's all.
+### 3. Embedded server *(very important!)*
 
-> **We no need to create WAR & then deploy it to TOMCAT Server!! It automatically does this for us!!**
+In a traditional Spring MVC application we build a **WAR** file (your classes, JSP pages, configuration files and dependencies) and deploy it to a servlet container like Tomcat.
+
+In Spring Boot the servlet container is **already embedded**. No WAR, no deployment: just run the application.
+
+![WAR deployment vs embedded server](svgs/12-war-deployment-vs-embedded-server.svg)
+
+Tomcat is the default. You can swap it for Jetty, for example, by changing the dependency.
 
 ### So, what is Spring Boot?
 
-- It provides a quick way to create a production ready application.
-- It is based on Spring framework.
-- It supports **"Convention over Configuration"**.
-  Use default values for configuration, and if developer don't want to go with convention (the way something is done), they can override it.
-- It also helps to run an application as quick as possible.
+- It provides a quick way to create a **production-ready** application.
+- It is **based on the Spring Framework**. It doesn't replace it.
+- It supports **"Convention over Configuration"**: it uses sensible defaults, and developers who don't want to follow the convention can override them.
+- It helps to get an application running as quickly as possible.
+
+> **In one line:** Spring Boot = Spring Framework + starters + auto-configuration + embedded server.
+
+**Overriding a default** takes one line in `application.properties`:
+
+```properties
+server.port=9090
+```
 
 ---
 
-## 13. Spring Boot Application Example
+## 10. A complete Spring Boot application
 
-![Spring Boot App Example](diagrams/springboot_app_example.svg)
+![Spring Boot example in action](svgs/13-spring-boot-app-startup-and-request.svg)
 
-### pom.xml (Spring Boot — need to tell Spring Boot version):
+**pom.xml** (we only tell the Spring Boot version):
 
 ```xml
 <parent>
@@ -572,13 +555,13 @@ But in Spring Boot, Servlet container is already embedded, we don't have to do a
     <plugins>
         <plugin>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-maven-plugin</artifactId>
+            <artifactId>spring-boot-maven-plugin</artifactId>   <!-- builds the runnable JAR -->
         </plugin>
     </plugins>
 </build>
 ```
 
-### Main Application class:
+**Main class:**
 
 ```java
 @SpringBootApplication
@@ -589,7 +572,7 @@ public class SpringbootApplication {
 }
 ```
 
-### Controller:
+**Controller:**
 
 ```java
 @RestController
@@ -605,6 +588,63 @@ public class MyController {
 
 **Output:** `localhost:8080/myapi/firstapi` → `Hello from concept and coding`
 
-> **See no dispatcher Servlet here — that also comes under Configuration. No EnableWebMVC, Spring Boot adds all those!**
->
-> *Absolutely no configuration here!! 😊*
+No DispatcherServlet class, no `@EnableWebMvc`, no config class: **absolutely no configuration here!** 😊
+
+---
+
+## 11. Servlet vs Spring MVC vs Spring Boot
+
+| | Servlet | Spring MVC | Spring Boot |
+|---|---|---|---|
+| URL mapping | web.xml / `@WebServlet` | `@GetMapping` etc. | `@GetMapping` etc. |
+| Who routes the request | Tomcat, to a servlet | DispatcherServlet, to a method | DispatcherServlet, to a method |
+| Several GETs in one class | if/else in `doGet` | separate methods | separate methods |
+| Object creation | servlet container | IoC container | IoC container |
+| Configuration | web.xml | config + initializer classes | auto-configured |
+| Versions of libraries | by hand | by hand | managed by the parent |
+| Server | external | external | embedded |
+| Start | deploy the WAR | deploy the WAR | run `main()` / `java -jar` |
+
+## Key points
+
+- A **servlet** handles requests; a **servlet container** (Tomcat) manages servlets.
+- web.xml maps URLs to servlets, and it gets huge. Spring replaced it with annotations.
+- **IoC** = the framework creates the objects. **DI** = it hands them to your classes. This gives loose coupling and easy testing.
+- `new` inside a class = tight coupling, and no way to mock.
+- `@Component` = Spring manages this class. `@Autowired` = inject this dependency (prefer the constructor).
+- Spring MVC: the **DispatcherServlet** (front controller) asks the **HandlerMapping** which method to call.
+- Spring Boot's 3 big advantages: **dependency management, auto-configuration, embedded server**.
+- Spring Boot is not a replacement for Spring. It *is* Spring with good defaults.
+
+## Interview questions
+
+1. **What is a servlet? What is a servlet container?**
+   A servlet is a Java class that handles HTTP requests. The container, e.g. Tomcat, manages its lifecycle and routes requests to it.
+2. **What is web.xml?**
+   The deployment descriptor of a Java web application: servlets, their URL mappings, filters and listeners. Today it is mostly replaced by annotations and Java configuration.
+3. **What problems of servlets does Spring solve?**
+   Huge web.xml files, tight coupling, hard unit testing, and manual handling of paths and parameters.
+4. **IoC vs Dependency Injection?**
+   IoC is the principle that the framework controls object creation. DI is the way to do it: dependencies are passed in from outside.
+5. **What is tight coupling, and how does DI help?**
+   A class that creates its own dependencies is bound to concrete classes. With DI, the implementation is chosen outside, so it can be swapped or mocked.
+6. **Field or constructor injection?**
+   Constructor injection: fields can be `final`, missing dependencies show up immediately, and tests need no Spring.
+7. **What is the role of the DispatcherServlet?**
+   It is the front controller: it receives every request, finds the handler through the HandlerMapping, calls it, and writes the response.
+8. **What does HandlerMapping return?**
+   A `HandlerExecutionChain`: the handler method plus the interceptors that apply.
+9. **Difference between Spring, Spring MVC and Spring Boot?**
+   Spring is the core framework (IoC/DI and more). Spring MVC is its web module. Spring Boot sits on top and adds starters, auto-configuration and an embedded server.
+10. **What does `@SpringBootApplication` consist of?**
+    `@SpringBootConfiguration`, `@EnableAutoConfiguration` and `@ComponentScan`.
+11. **How does auto-configuration work?**
+    Spring Boot checks conditions, such as "is this class on the classpath?" and "has the user already defined such a bean?", and then creates default beans. Your own beans win.
+12. **What is a starter?**
+    A dependency that bundles all libraries needed for one purpose, in versions that fit together.
+13. **What are the advantages of an embedded server?**
+    No server to install, no WAR deployment, the same server version everywhere, and a single `java -jar`. That's ideal for containers and microservices.
+14. **What does "Convention over Configuration" mean?**
+    Sensible defaults are used unless you say otherwise, so you only configure what is different.
+15. **`@Controller` vs `@RestController`?**
+    `@RestController` adds `@ResponseBody`, so return values are written directly to the response (as JSON or text) instead of being resolved as view names.

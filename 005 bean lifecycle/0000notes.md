@@ -1,46 +1,40 @@
+# Beans and the Bean Lifecycle
 
+## 1. What is a bean? What is the IoC container?
 
-## 1. What is a Bean & IoC Container?
-
-- In simple terms: **A Bean is a Java Object that is instantiated, assembled, and managed by the Spring IoC Container.**
-- **IoC Container (Inversion of Control Container):**
-  - The core engine in Spring Boot responsible for managing the complete lifecycle of beans.
+- **A bean is a Java object that is created, assembled and managed by the Spring IoC container.**
+- **IoC container (Inversion of Control):** the core engine of Spring.
   - It creates the objects, wires their dependencies together, configures them, and manages their destruction.
-  - In Spring applications, `ApplicationContext` (and specifically `WebApplicationContext` in web applications) serves as the primary implementation of the IoC container.
+  - In code it is the **`ApplicationContext`** (in web applications, a `WebApplicationContext`).
+
+The whole life of a bean on one page. The rest of this note explains the steps.
+
+![Bean lifecycle overview](svgs/01-bean-lifecycle-overview.svg)
 
 ---
 
-## 2. Two Ways to Create a Bean
+## 2. Two ways to create a bean
 
-There are two primary ways to create and register a Bean in Spring Boot:
-1. **Using `@Component` Annotation** (Automatic / Convention-over-Configuration)
-2. **Using `@Bean` Annotation inside `@Configuration`** (Explicit / Programmatic)
+1. **`@Component`** on the class (automatic, "convention over configuration")
+2. **`@Bean`** on a method inside a `@Configuration` class (explicit)
 
-![2 Ways to Create a Spring Bean](diagrams/bean_creation_ways.svg)
+![Two ways to create a bean](svgs/02-two-ways-to-create-a-bean.svg)
+
+| | `@Component` | `@Bean` |
+|---|---|---|
+| Where | on your class | on a method in a `@Configuration` class |
+| Who creates the object | Spring calls the constructor | your code in the method |
+| Bean name | class name with a small first letter: `user` | method name: `createUserBean` |
+| Several beans of one class | no | yes, one per method |
+| Library classes you can't edit | no | yes |
 
 ---
 
-## 3. Creating Beans with @Component (Convention over Configuration)
+## 3. `@Component`: convention over configuration
 
-- `@Component` follows the **"Convention over Configuration"** philosophy.
-- Spring Boot auto-configures and instantiates the bean based on standard conventions, eliminating the need for explicit XML or Java configuration classes.
-- **Stereotype Annotations:**
-  - Stereotypes like `@Controller`, `@RestController`, `@Service`, and `@Repository` all have `@Component` meta-annotated inside them.
-  - Therefore, any class annotated with `@Service`, `@Repository`, `@Controller`, or `@RestController` is automatically recognized by Spring as a `@Component` bean.
+- Spring creates the bean following standard conventions. No XML or Java configuration is needed.
+- `@Controller`, `@RestController`, `@Service`, `@Repository` and `@Configuration` **all contain `@Component` internally**. So Spring recognises classes with these annotations as beans too. They are called **stereotype annotations**.
 
-```text
-@Controller, @Service, @Repository, @Configuration
-               │
-               ▼
-All internally contain @Component!
-```
-
-### Constructor Mechanism of `@Component`
-> **Critical Rule:**
-> **`@Component` relies on the DEFAULT (no-argument) constructor to instantiate the object!**
-> Spring Boot internally calls `new ClassName()` to create an instance.
-
-**Example Class:**
 ```java
 package com.conceptandcoding.learningspringboot;
 
@@ -52,21 +46,17 @@ public class User {
     String username;
     String email;
 
-    // Default no-argument constructor is provided by Java compiler automatically
+    // the Java compiler adds a default no-argument constructor automatically
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 }
 ```
-- During startup, Spring Boot uses auto-configuration and invokes `new User()` to instantiate the bean inside the IoC container.
 
----
+During startup, Spring calls `new User()` and keeps the object in the IoC container.
 
-## 4. Parameterized Constructor vs. @Bean in @Configuration
-
-### What happens when we provide our own Constructor?
-If you define a custom parameterized constructor on a `@Component` class and do not provide a no-arg constructor:
+### What if we write our own constructor?
 
 ```java
 @Component
@@ -75,7 +65,7 @@ public class User {
     String username;
     String email;
 
-    // Custom parameterized constructor
+    // custom parameterized constructor
     public User(String username, String email) {
         this.username = username;
         this.email = email;
@@ -88,30 +78,41 @@ public class User {
 }
 ```
 
-**Result upon running the application:**
+**Result:**
+
 ```text
 ***************************
 APPLICATION FAILED TO START
 ***************************
-Parameter 0 of constructor in com.conceptandcoding.learningspringboot.User 
+Parameter 0 of constructor in com.conceptandcoding.learningspringboot.User
 required a bean of type 'java.lang.String' that could not be found.
 ```
 
-### Why does this failure happen?
-1. Once a custom constructor is defined, the Java compiler **no longer provides the default no-argument constructor**.
-2. `@Component` requires a default constructor (or resolvable bean parameters) to instantiate the class automatically.
-3. Spring Boot does not know what values or beans to pass into the `username` and `email` constructor parameters.
+![Constructor parameters](svgs/03-constructor-parameters.svg)
+
+**Why?**
+1. As soon as you define a constructor, the Java compiler **no longer adds the default no-argument one**.
+2. So Spring has to call `User(String, String)`, and looks for a **bean** for each parameter.
+3. There is no bean of type `String`, and Spring can't guess which values you want.
+
+> **Correction:** `@Component` does **not** always need a no-argument constructor. The exact rule is:
+> - **One constructor:** Spring uses it. All parameters must be **beans** (or have `@Value`). That's normal constructor injection.
+> - **Several constructors:** Spring uses the one marked `@Autowired`, otherwise the no-argument one.
+>
+> With values from the configuration, even Strings work: `public User(@Value("${user.name}") String username, ...)`.
 
 ---
 
-### Solution: Using `@Bean` in `@Configuration`
-When custom constructor arguments or external configuration details are required, **`@Bean` comes into the picture**.
+## 4. `@Bean` in a `@Configuration` class
 
-- Remove `@Component` from the domain class.
-- Create an `@Configuration` class and declare a method annotated with `@Bean`.
-- Inside the `@Bean` method, explicitly write the instantiation logic, telling Spring Boot exactly how to construct the object.
+When the constructor needs special values, **`@Bean`** comes into the picture:
 
-**1. Domain Class (No `@Component`):**
+- Remove `@Component` from the class.
+- Create a `@Configuration` class with a method annotated with `@Bean`.
+- In that method, write exactly how to build the object.
+
+**1. The class (no `@Component`):**
+
 ```java
 public class User {
 
@@ -130,7 +131,8 @@ public class User {
 }
 ```
 
-**2. Configuration Class with `@Bean`:**
+**2. The configuration class:**
+
 ```java
 package com.conceptandcoding.learningspringboot;
 
@@ -142,26 +144,24 @@ public class AppConfig {
 
     @Bean
     public User createUserBean() {
-        // Explicitly telling Spring how to create the bean and what arguments to supply
+        // telling Spring how to create the bean and which arguments to supply
         return new User("defaultusername", "defaultemail");
     }
 }
 ```
 
----
+**Typical real use:** a class from a library, where you can't add `@Component`:
 
-## 5. Overriding & Precedence: @Bean vs. @Component
+```java
+@Bean
+public PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+}
+```
 
-### What happens if you have both `@Component` and `@Bean`?
-Suppose a class has `@Component` with a default constructor, AND there is also a `@Bean` method inside an `@Configuration` class returning an instance of that same class:
+### Several beans of the same type
 
-> **Precedence Rule:**
-> **`@Bean` in `@Configuration` is given preference!**
-> Spring Boot prioritizes explicit developer configuration over auto-configured convention defaults.
-> The bean will be instantiated according to the explicit `@Bean` definition.
-
-### Creating Multiple Beans of the Same Type with `@Bean`
-With `@Component`, only one bean definition is generated per class. With `@Bean`, you can register multiple distinct beans of the same type by declaring multiple `@Bean` methods:
+With `@Bean` you can create as many beans of one type as you need, one per method:
 
 ```java
 @Configuration
@@ -178,20 +178,45 @@ public class AppConfig {
     }
 }
 ```
-- Spring creates **two distinct beans** of type `User` in the IoC container.
-- We can define as many beans as needed by adding more `@Bean` methods.
+
+Spring now has **two different beans** of type `User`. Whoever injects a `User` has to say which one:
+
+![Two beans of the same type](svgs/04-two-beans-of-same-type.svg)
+
+```java
+@Autowired
+@Qualifier("createUserBean")     // the bean name = the method name
+private User user;
+
+@Bean
+@Primary                         // or: this one is used when nobody asks for a specific one
+public User createUserBean() { ... }
+```
+
+> If the **field name** equals a bean name (`User createUserBean;`), Spring also picks that one.
+
+### What if there is both a `@Component` and a `@Bean` for the same class?
+
+> **Correction:** "`@Bean` always wins" is only half true. It depends on the **bean name**:
+>
+> | Names | What happens |
+> |---|---|
+> | **Different** (`user` from `@Component`, `createUserBean` from the method: our example) | You get **both** beans, and injecting `User` is ambiguous (see above) |
+> | **Same** (the method is called `user()`) | In plain Spring the `@Bean` definition replaces the scanned one. Spring Boot disables bean overriding by default, so depending on the version you may get a `BeanDefinitionOverrideException` at startup |
+>
+> **Best practice: use only one of the two for a class.**
 
 ---
 
-## 6. How Spring Boot Finds Beans
+## 5. How Spring Boot finds beans
 
-Spring Boot discovers beans using two core mechanisms:
+### 1. With `@ComponentScan`
 
-![How Spring Boot Finds Beans](diagrams/bean_discovery_mechanisms.svg)
+It scans the base package **and all its sub-packages** for classes with `@Component`, `@Service`, `@Repository`, `@Controller`, `@RestController` and `@Configuration`.
 
-### 1. Using `@ComponentScan`
-- `@ComponentScan` tells Spring to scan the base package and all its sub-packages for classes annotated with `@Component`, `@Service`, `@Repository`, `@Controller`, and `@RestController`.
-- By default, `@SpringBootApplication` includes `@ComponentScan` and automatically scans the package where the main class resides and all descendant packages.
+![Component scan](svgs/05-component-scan.svg)
+
+`@SpringBootApplication` already includes `@ComponentScan` for the package of the main class. You only need to write it yourself to scan **other** packages:
 
 ```java
 @SpringBootApplication
@@ -203,37 +228,32 @@ public class SpringbootApplication {
 }
 ```
 
-### 2. Through `@Configuration` Classes
-- Spring explicitly discovers classes annotated with `@Configuration` and processes all methods annotated with `@Bean`.
-- **Note:** `@Configuration` is itself meta-annotated with `@Component`!
-- Therefore, `@ComponentScan` discovers `@Configuration` classes, and Spring then processes the `@Bean` definitions within them.
+### 2. Through `@Configuration` classes
+
+- Spring processes all `@Bean` methods in classes annotated with `@Configuration`.
+- `@Configuration` contains `@Component`. So the component scan finds these classes first, and then their `@Bean` methods are called.
+
+> **"Bean not found"?** Check these three: does the class have an annotation, is its package below the main class, and is it really a `@Configuration` class that holds the `@Bean` method?
 
 ---
 
-## 7. Bean Initialization Timing: Eager vs. Lazy (@Lazy)
+## 6. When are beans created? Eager vs lazy
 
-At what time do beans get created inside the Spring IoC Container?
+![Eager vs lazy](svgs/06-eager-vs-lazy-timeline.svg)
 
-![Bean Initialization Timing](diagrams/bean_initialization_timing.svg)
+**Eager (default)**
+- Created **during application startup**.
+- The default scope is **singleton**, and **all singleton beans are eager by default**.
+- When Tomcat starts accepting requests, all of them are already constructed and injected.
+- Advantage: **fail fast**. A missing dependency stops the startup, not a customer's request.
 
-### 1. Eager Initialization (Default)
-- Beans are created **during application startup**.
-- **Default Scope:** In Spring Boot, the default bean scope is **Singleton**.
-- **All Singleton beans are initialized eagerly by default!**
-- Before the embedded Tomcat server finishes startup and is ready to accept incoming requests, all eager singleton beans have already been constructed and injected.
-
-### 2. Lazy Initialization (`@Lazy`)
-- Beans are created **on-demand (lazily)** — only when they are actually requested or injected into another active bean.
-- **Triggers for Lazy Initialization:**
-  1. Adding the `@Lazy` annotation on the bean class or `@Bean` method.
-  2. Prototype scoped beans (which are created each time they are requested).
+**Lazy**
+- Created **on demand**, when the bean is requested or injected for the first time.
+- This applies to:
+  1. beans with `@Lazy` on the class or `@Bean` method;
+  2. prototype-scoped beans (a new one each time they are requested).
 
 ```java
-package com.conceptandcoding.learningspringboot;
-
-import org.springframework.context.annotation.Lazy;
-import org.springframework.stereotype.Component;
-
 @Lazy
 @Component
 public class Order {
@@ -244,55 +264,30 @@ public class Order {
 }
 ```
 
----
-
-## 8. Complete Bean Lifecycle (6-Step Lifecycle Flow)
-
-The lifecycle of a Spring Bean consists of 6 sequential phases from application bootstrap to shutdown:
-
-![Spring Bean Lifecycle Flow](diagrams/bean_lifecycle_complete_flow.svg)
-
-```text
-┌───────────────────┐      ┌────────────────────────┐      ┌──────────────────┐
-│ Application Start │ ───► │   IoC Container Start  │ ───► │  Construct Bean  │
-│                   │      │ (Configuration Loaded) │      │  (Instantiation) │
-└───────────────────┘      └────────────────────────┘      └──────────────────┘
-                                                                     │
-                                                                     ▼
-┌───────────────────┐      ┌────────────────────────┐      ┌──────────────────┐
-│  @PostConstruct   │ ◄─── │  Use the Bean in App   │ ◄─── │Inject Dependency │
-│  (Initialization) │      │   (Active Runtime)     │      │   (@Autowired)   │
-└───────────────────┘      └────────────────────────┘      └──────────────────┘
-         │
-         ▼
-┌───────────────────┐      ┌────────────────────────┐
-│    @PreDestroy    │ ───► │     Bean Destroyed     │
-│ (Cleanup Method)  │      │                        │
-└───────────────────┘      └────────────────────────┘
-```
+All beans can be made lazy with `spring.main.lazy-initialization=true`. That is handy during development, but errors then show up late.
 
 ---
 
-### Step 1: Application Start & IoC Container Started
-- During application startup, Spring Boot invokes and bootstraps the IoC Container (`ApplicationContext`).
-- Spring loads `WebApplicationContext`, reads configuration classes, and executes `@ComponentScan` to discover all classes to instantiate.
+## 7. The lifecycle step by step
 
-**Console Startup Log Evidence:**
+### Step 1: application start, IoC container starts
+
+- Spring Boot creates the IoC container (`ApplicationContext`).
+- It reads the configuration classes and runs the component scan, to learn **which** beans have to be created.
+
 ```text
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
 main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
 main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.19]
-main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext  <-- Invoking IoC Container
+main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext  <-- the IoC container
 main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 419 ms
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.771 seconds (process running for 0.946)
 ```
 
----
+### Step 2: construct the bean
 
-### Step 2: Construct the Bean (Instantiation)
-- Spring allocates memory and invokes the constructor of the bean.
-- Default scope is Singleton, so bean construction occurs eagerly during startup.
+Spring calls the constructor. For singletons this happens during startup.
 
 ```java
 @Component
@@ -304,29 +299,27 @@ public class User {
 }
 ```
 
-**Console Startup Log Evidence:**
 ```text
 main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
-initializing user                                                                                      <-- Bean Object Created!
+initializing user                                                                  <-- the bean object is created
 main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 412 ms
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.756 seconds (process running for 0.927)
 ```
 
----
+### Step 3: inject the dependencies
 
-### Step 3: Inject Dependencies into Constructed Bean (@Autowired)
-- Once the bean is constructed, Spring inspects its fields, setters, or constructor for `@Autowired` annotations.
-- Spring searches the IoC container for a matching bean type. If found, it injects it.
-- **Different Injection Methods:**
-  - Constructor Injection
-  - Setter Injection
-  - Field Injection
+- Spring looks for `@Autowired` on fields, setters and constructors.
+- It searches the container for a bean of the matching type (and creates it, if needed), then injects it.
+- There are 3 kinds: **constructor**, **setter** and **field** injection.
 
-#### What if a Dependency is `@Lazy` Initialized?
-Consider an eager bean `User` that depends on `Order`, where `Order` is marked with `@Lazy`:
+![Field vs constructor injection](svgs/08-field-vs-constructor-injection-order.svg)
 
-![Lazy Dependency Injection Flow](diagrams/lazy_dependency_injection_flow.svg)
+> With **constructor injection**, steps 2 and 3 happen **together**: the dependency must exist *before* the object can be created. With field or setter injection, the object is created first and filled afterwards.
+
+#### What if the dependency is `@Lazy`?
+
+`User` is eager and depends on `Order`, which is marked `@Lazy`:
 
 ```java
 @Component
@@ -350,27 +343,31 @@ public class Order {
 }
 ```
 
-**Console Startup Log Evidence:**
 ```text
 main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
-initializing user                                                                                      <-- 1. User created by default constructor
-Lazy: initializing Order                                                                               <-- 2. Order created because User requires it!
+initializing user                                                                  <-- 1. User constructor
+Lazy: initializing Order                                                           <-- 2. Order, because User needs it
 main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 416 ms
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.76 seconds (process running for 0.929)
 ```
 
-> **Key Takeaway:**
-> Even though `Order` is annotated with `@Lazy`, because the eager singleton `User` requires it at startup, **`Order` is instantiated at startup during User's dependency injection phase!**
-> 1. `User` is constructed first via its default constructor.
-> 2. Spring checks for `Order`. Since it does not exist yet, Spring creates `Order` immediately.
-> 3. Spring injects the `Order` bean into `User`.
+![Lazy dependency of an eager bean](svgs/07-lazy-dependency-of-eager-bean.svg)
 
----
+**Key takeaway:** although `Order` is `@Lazy`, it is **created at startup**, because the eager `User` needs it.
 
-### Step 4: @PostConstruct (Post-Initialization Callback)
-- Runs **after bean construction AND after all dependencies have been injected**.
-- Used to execute initialization logic before the bean is exposed to the application (e.g., establishing database connections, loading initial cache, validating required configuration).
+To really delay it, put `@Lazy` at the **injection point** as well. Spring then injects a proxy, and creates the real `Order` on the first method call:
+
+```java
+@Autowired
+@Lazy
+Order order;
+```
+
+### Step 4: `@PostConstruct`
+
+- Runs **after construction and after all dependencies have been injected**, before anybody uses the bean.
+- Use it for initialization: load a cache, check the configuration, open a connection.
 
 ```java
 @Component
@@ -390,31 +387,57 @@ public class User {
 }
 ```
 
-**Console Startup Log Evidence:**
 ```text
 main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
-initializing user                                                                                      <-- 1. Constructor
-Lazy: initializing Order                                                                               <-- 2. Dependency created & injected
-Bean has been constructed and dependencies have been injected                                          <-- 3. @PostConstruct executed!
+initializing user                                                                  <-- 1. constructor
+Lazy: initializing Order                                                           <-- 2. dependency created and injected
+Bean has been constructed and dependencies have been injected                      <-- 3. @PostConstruct
 main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 417 ms
 ```
 
----
+> **Why not simply use the constructor?** With field injection, `order` is still **`null`** inside the constructor. In `@PostConstruct` it's available.
+>
+> **Import:** in Spring Boot 3 it is `jakarta.annotation.PostConstruct` (in Boot 2: `javax.annotation`). The method takes no parameters.
 
-### Step 5: Use the Bean in Your Application
-- The bean is fully initialized, dependency-wired, and ready for active runtime use.
-- It resides in the `ApplicationContext` serving client requests, executing business logic, and handling service calls.
+**A realistic example:**
 
----
+```java
+@Service
+public class CountryService {
+    private final CountryRepository repository;
+    private Map<String, Country> byCode;
 
-### Step 6: @PreDestroy (Pre-Destruction Cleanup Callback)
-- Runs **right before the bean is destroyed** when the Spring `ApplicationContext` is closing.
-- Used to release resources cleanly (e.g., closing file streams, shutting down background thread pools, closing active socket/database connections).
+    public CountryService(CountryRepository repository) { this.repository = repository; }
 
-![@PostConstruct & @PreDestroy Timeline](diagrams/postconstruct_predestroy_timeline.svg)
+    @PostConstruct
+    void loadCache() {
+        byCode = repository.findAll().stream().collect(Collectors.toMap(Country::getCode, c -> c));
+    }
+}
+```
 
-#### Verifying `@PreDestroy` with `context.close()`:
-To explicitly observe `@PreDestroy` in action, capture the `ConfigurableApplicationContext` in `main()` and close it:
+#### The trap: `@Transactional` doesn't work in `@PostConstruct`
+
+![PostConstruct and Transactional trap](svgs/11-postconstruct-transactional-trap.svg)
+
+```java
+@EventListener(ApplicationReadyEvent.class)   // runs when the application is completely ready
+@Transactional
+public void importData() { ... }
+```
+
+### Step 5: use the bean
+
+The bean is complete and ready. It lives in the `ApplicationContext` and does its work: business logic, requests, calls to other services.
+
+### Step 6: `@PreDestroy`
+
+- Runs **right before the bean is destroyed**, when the `ApplicationContext` is closing.
+- Use it to release resources: close files, stop background threads, close connections.
+
+![PreDestroy on shutdown](svgs/09-predestroy-on-shutdown.svg)
+
+To see it, we close the context ourselves:
 
 ```java
 @SpringBootApplication
@@ -422,13 +445,12 @@ public class SpringbootApplication {
 
     public static void main(String[] args) {
         ConfigurableApplicationContext context = SpringApplication.run(SpringbootApplication.class, args);
-        // Explicitly closing the context triggers pre-destroy lifecycle methods
+        // closing the context triggers the @PreDestroy methods
         context.close();
     }
 }
 ```
 
-**Bean with `@PostConstruct` and `@PreDestroy`:**
 ```java
 @Component
 public class User {
@@ -449,31 +471,103 @@ public class User {
 }
 ```
 
-**Console Execution Log Evidence:**
 ```text
-initializing user                                                                                      <-- 1. Construction
-Post Construct initiated                                                                               <-- 2. @PostConstruct
+initializing user                                                                  <-- 1. constructor
+Post Construct initiated                                                           <-- 2. @PostConstruct
 main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
 main] c.c.l.SpringbootApplication              : Started SpringbootApplication in 0.764 seconds
-Bean is about to destory, in PreDestoryMethod                                                          <-- 3. @PreDestroy on context.close()!
+Bean is about to destory, in PreDestoryMethod                                      <-- 3. @PreDestroy, on context.close()
 main] org.apache.tomcat.util.net.Acceptor      : The acceptor thread [http-nio-8080-Acceptor] did not stop cleanly
 ```
 
-> **Destruction Mechanics:**
-> - When `ApplicationContext` is closed, **before destroying any bean, Spring executes its `@PreDestroy` method**.
-> - Once `@PreDestroy` finishes, every bean inside that context is destroyed and becomes eligible for garbage collection.
+- **Before** destroying a bean, Spring calls its `@PreDestroy` method.
+- After that the container lets go of the bean, and it can be garbage collected.
+- In a real application you don't call `context.close()`. Spring Boot registers a **shutdown hook** that does it on a normal stop (Ctrl+C, `SIGTERM` from Docker or Kubernetes).
+
+> **`@PreDestroy` is NOT called:**
+> - for **prototype** beans: Spring doesn't track them after creation;
+> - when the process is killed hard (`kill -9`, power loss). So never rely on it for important data.
 
 ---
 
-## 9. Summary of Key Annotations
+## 8. The lifecycle in detail
 
-| Annotation | Level | Phase | Primary Function |
+The 6 steps are enough for daily work. Interviewers sometimes ask for the full list:
+
+![Detailed lifecycle](svgs/10-detailed-lifecycle-with-callbacks.svg)
+
+A **`BeanPostProcessor`** can step in before and after the initialization of **every** bean. Spring uses this itself: `@Autowired`, `@PostConstruct` and the proxies for `@Transactional` are all implemented with post-processors.
+
+| You want to run code | Recommended | Alternatives |
+|---|---|---|
+| after creation | `@PostConstruct` | `InitializingBean.afterPropertiesSet()`, `@Bean(initMethod = "...")` |
+| before destruction | `@PreDestroy` | `DisposableBean.destroy()`, `@Bean(destroyMethod = "...")` |
+
+`initMethod` and `destroyMethod` are useful for library classes, where you can't add annotations:
+
+```java
+@Bean(initMethod = "start", destroyMethod = "stop")
+public MessageClient messageClient() { return new MessageClient("host:1234"); }
+```
+
+> For `@Bean` methods, Spring calls a public `close()` or `shutdown()` method automatically at the end, even if you don't set `destroyMethod`.
+
+---
+
+## 9. Summary of the annotations
+
+| Annotation | On | Phase | What it does |
 |---|---|---|---|
-| **`@Component`** | Class | Discovery & Creation | Marks class for auto-discovery; instantiated via default no-arg constructor |
-| **`@Bean`** | Method | Creation & Configuration | Explicitly declares and configures a bean inside `@Configuration` |
-| **`@Configuration`** | Class | Configuration | Declares a bean definition factory (internally meta-annotated with `@Component`) |
-| **`@ComponentScan`** | Class | Discovery | Scans package hierarchies for `@Component` stereotypes |
-| **`@Lazy`** | Class / Method | Timing | Defers bean instantiation until it is explicitly requested |
-| **`@Autowired`** | Field / Method / Constructor | Dependency Injection | Injects required bean dependency into constructed bean |
-| **`@PostConstruct`** | Method | Post-Initialization | Callback executed after constructor and after dependency injection |
-| **`@PreDestroy`** | Method | Pre-Destruction | Callback executed right before context closes and bean is destroyed |
+| **`@Component`** | class | discovery & creation | the class is found by the scan, and Spring creates the bean |
+| **`@Bean`** | method | creation | the returned object becomes a bean |
+| **`@Configuration`** | class | configuration | holds `@Bean` methods (contains `@Component`) |
+| **`@ComponentScan`** | class | discovery | scans packages for `@Component` and its relatives |
+| **`@Lazy`** | class / method / injection point | timing | delays the creation until the bean is needed |
+| **`@Autowired`** | constructor / setter / field | injection | injects a matching bean |
+| **`@Qualifier` / `@Primary`** | injection point / bean | injection | chooses between several beans of one type |
+| **`@PostConstruct`** | method | initialization | runs after construction and injection |
+| **`@PreDestroy`** | method | destruction | runs before the bean is destroyed |
+
+## Key points
+
+- Bean = an object managed by the IoC container (`ApplicationContext`).
+- The order is: **constructor → injection → `@PostConstruct` → use → `@PreDestroy` → destroyed**.
+- `@Component` for your own classes. `@Bean` for library classes, special values, or several beans of one type.
+- A single constructor is used automatically, and its parameters must be beans. Spring can't guess a `String`.
+- Two beans of one type need `@Qualifier` or `@Primary`.
+- The component scan starts at the main class's package and goes down.
+- Singletons are eager. A `@Lazy` bean is still created at startup if an eager bean needs it.
+- With field injection, dependencies are `null` in the constructor. Use `@PostConstruct`, or better: constructor injection.
+- The proxy is created **after** `@PostConstruct`, so `@Transactional` has no effect there.
+- `@PreDestroy` isn't called for prototype beans or after `kill -9`.
+
+## Interview questions
+
+1. **What is a Spring bean?**
+   An object whose creation, wiring and destruction are managed by the Spring IoC container.
+2. **Explain the bean lifecycle.**
+   Container starts → constructor → dependency injection → `@PostConstruct` → bean in use → `@PreDestroy` → destroyed.
+3. **`@Component` vs `@Bean`?**
+   `@Component` is on a class and detected by scanning. `@Bean` is on a method whose return value becomes the bean. `@Bean` also works for classes you can't change.
+4. **Difference between `@Component`, `@Service`, `@Repository` and `@Controller`?**
+   All are components. The others show the layer, and some add behaviour: `@Repository` translates database exceptions, `@Controller` handles web requests.
+5. **Why use `@PostConstruct` instead of the constructor?**
+   With field or setter injection, the dependencies aren't there yet in the constructor. In `@PostConstruct` everything has been injected.
+6. **Does `@Component` need a default constructor?**
+   No. If there's only one constructor, Spring uses it and injects beans as parameters. It fails only if a parameter isn't a bean, such as a plain `String`.
+7. **What happens if there are two beans of the same type?**
+   `NoUniqueBeanDefinitionException`, unless you use `@Qualifier`, `@Primary`, or a field name that matches a bean name.
+8. **Eager vs lazy initialization?**
+   Eager: created at startup (the default for singletons), and errors show early. Lazy: created on first use, for a faster startup, but errors show late.
+9. **A `@Lazy` bean is injected into a normal singleton. When is it created?**
+   At startup, because the singleton needs it. Only with `@Lazy` at the injection point is it delayed, through a proxy.
+10. **When is `@PreDestroy` called, and when not?**
+    When the context is closed normally. Not for prototype beans, and not if the process is killed.
+11. **What is a BeanPostProcessor?**
+    A hook that can change or wrap every bean before and after initialization. Spring uses it for `@Autowired`, `@PostConstruct` and AOP proxies.
+12. **Why doesn't `@Transactional` work in a `@PostConstruct` method?**
+    The method is called on the real object before the transactional proxy exists. Use `ApplicationReadyEvent` instead.
+13. **A class has `@Service`, but Spring says "bean not found". Why?**
+    It's probably outside the scanned packages. Move it below the main class's package or set `@ComponentScan(basePackages = ...)`.
+14. **In which order do `@PostConstruct`, `afterPropertiesSet()` and `initMethod` run?**
+    Exactly in this order.

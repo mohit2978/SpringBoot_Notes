@@ -27,20 +27,15 @@ public class OrderService {
 
 ### How Spring handles it internally (AOP Proxy)
 
-```
-Client calls orderService.placeOrder()
-        ↓
-Spring AOP Proxy intercepts the call
-        ↓
-Proxy → BEGIN TRANSACTION
-        ↓
-Proxy → calls actual placeOrder() method
-        ↓
-Method executes
-        ↓
-No exception → COMMIT
-Exception    → ROLLBACK
-```
+![How @Transactional works](svgs/01-how-transactional-works.svg)
+
+1. The client calls `orderService.placeOrder()`.
+2. The Spring AOP proxy intercepts the call.
+3. The proxy starts the transaction: **BEGIN TRANSACTION**.
+4. The proxy calls the actual `placeOrder()` method, and the method executes.
+5. No exception: **COMMIT**. Exception: **ROLLBACK**.
+
+> **Which exceptions?** By default `@Transactional` rolls back for `RuntimeException` and `Error`. For a checked exception such as `IOException` it **commits**, unless you write `@Transactional(rollbackFor = Exception.class)`.
 
 ---
 
@@ -51,6 +46,8 @@ Exception    → ROLLBACK
 `@Transactional` relies on **Spring AOP proxy**. It does NOT work when:
 - You call a `@Transactional` method **from within the same class** (self-invocation)
 - The object is not a Spring Bean
+
+![Self-invocation bypasses the proxy](svgs/02-self-invocation-bypasses-the-proxy.svg)
 
 ```java
 @Service
@@ -74,25 +71,39 @@ public class OrderService {
 With `@Transactional`, the transaction covers the **entire method**.
 You **cannot** do this:
 
-```
-Do some non-transactional work (e.g., call an external API)
-    ↓
-Start transaction
-    ↓
-Save to DB
-    ↓
-Commit
-    ↓
-Do more non-transactional work (e.g., send email)
-```
+1. Do some non-transactional work (e.g., call an external API)
+2. Start transaction
+3. Save to DB
+4. Commit
+5. Do more non-transactional work (e.g., send email)
+
+![Whole method vs small block](svgs/03-whole-method-vs-small-block.svg)
 
 ### Problem 3: Conditional transactions
 
 You cannot conditionally start/skip a transaction based on runtime logic.
 
+With `TransactionTemplate` it is a normal `if`:
+
+```java
+if (order.isDraft()) {
+    validateOrder(order);                    // no transaction needed
+} else {
+    transactionTemplate.executeWithoutResult(status -> orderRepository.save(order));
+}
+```
+
 ### Problem 4: Exception handling inside transaction
 
 If you catch an exception inside the method and do not rethrow it, Spring will NOT rollback.
+
+![A swallowed exception commits](svgs/04-swallowed-exception-commits.svg)
+
+With `@Transactional` you can still force a rollback, but it is not elegant:
+
+```java
+TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+```
 
 ---
 
@@ -131,6 +142,8 @@ public class OrderService {
 ---
 
 ## 4. Setting up `TransactionTemplate`
+
+> **In Spring Boot you usually don't have to set up anything.** If there is exactly one transaction manager, Spring Boot creates a `TransactionTemplate` bean for you, and you can simply inject it. Create your own only if you want different settings (isolation, propagation, timeout).
 
 ```java
 @Configuration
@@ -206,6 +219,8 @@ public class UserService {
 `execute()` gives you a `TransactionStatus` object.
 Call `status.setRollbackOnly()` to manually mark for rollback without throwing an exception.
 
+![Commit or rollback](svgs/06-commit-or-rollback.svg)
+
 ```java
 @Service
 public class OrderService {
@@ -243,6 +258,8 @@ public class OrderService {
 ---
 
 ### Example 3: Self-Invocation Problem SOLVED
+
+![Self-invocation solved](svgs/07-self-invocation-solved.svg)
 
 ```java
 // @Transactional approach — BROKEN for self-invocation
@@ -285,6 +302,8 @@ public class ReportService_GOOD {
 
 ### Example 4: Per-iteration transactions in a loop (Bulk Import)
 
+![Bulk import in a loop](svgs/08-bulk-import-loop.svg)
+
 ```java
 @Service
 public class BulkImportService {
@@ -320,9 +339,13 @@ public class BulkImportService {
 NOTE: With @Transactional on the method — if ANY product fails, ALL are rolled back.
 With TransactionTemplate in a loop — each product transaction is independent.
 
+> ⚠️ **This is only true if the caller has no open transaction.** The default propagation is `REQUIRED`: if `importProducts()` is called from a `@Transactional` method, all iterations join that one transaction. One failure then marks everything for rollback, and the caller gets an `UnexpectedRollbackException` at the end. If this can happen, use a template with `PROPAGATION_REQUIRES_NEW` (see Example 5).
+
 ---
 
 ### Example 5: Configuring Propagation and Isolation
+
+![Audit log with REQUIRES_NEW](svgs/09-audit-log-requires-new.svg)
 
 ```java
 @Service
@@ -401,6 +424,8 @@ transactionTemplate.executeWithoutResult(status -> {
 
 ## 8. When to use which?
 
+![Which one to use](svgs/10-which-one-to-use.svg)
+
 ### Use `@Transactional` when:
 - Simple service methods (CRUD operations)
 - The whole method should be in one transaction
@@ -420,19 +445,19 @@ transactionTemplate.executeWithoutResult(status -> {
 
 ## 9. Internals — How TransactionTemplate works
 
-```
-transactionTemplate.execute(callback)
-        ↓
-PlatformTransactionManager.getTransaction()   → BEGIN TRANSACTION
-        ↓
-callback.doInTransaction(status)              → YOUR CODE runs here
-        ↓
-  No exception AND status.isRollbackOnly() == false
-        → transactionManager.commit()
+![Inside TransactionTemplate](svgs/05-inside-transaction-template.svg)
 
-  Exception thrown OR status.isRollbackOnly() == true
-        → transactionManager.rollback()
-```
+1. You call `transactionTemplate.execute(callback)`.
+2. `PlatformTransactionManager.getTransaction()`: **BEGIN TRANSACTION**.
+3. `callback.doInTransaction(status)`: **YOUR CODE** runs here.
+4. The end depends on what happened:
+
+| Situation | Result |
+| --- | --- |
+| No exception AND `status.isRollbackOnly() == false` | `transactionManager.commit()` |
+| Exception thrown OR `status.isRollbackOnly() == true` | `transactionManager.rollback()` |
+
+If the callback throws an exception, `execute()` rolls back and then passes the exception on to the caller.
 
 TransactionTemplate uses the same PlatformTransactionManager as @Transactional
 — just without the AOP proxy layer.
@@ -440,6 +465,8 @@ TransactionTemplate uses the same PlatformTransactionManager as @Transactional
 ---
 
 ## 10. Complete Real-World Example — Order Fulfillment
+
+![Order fulfillment, everything works](svgs/11-order-fulfillment-success.svg)
 
 ```java
 @Service
@@ -508,3 +535,68 @@ public class OrderFulfillmentService {
 Key point: paymentGateway.charge() and emailService.sendOrderConfirmation() are kept
 OUTSIDE the transaction. The DB connection is not held open during slow external API calls,
 which reduces lock contention and prevents connection pool exhaustion.
+
+### What if a later step fails?
+
+A committed transaction can't be rolled back any more. You have to undo it with **new** work. This is called **compensation**.
+
+![Order fulfillment, compensation](svgs/12-order-fulfillment-compensation.svg)
+
+> ⚠️ **Correction: the example above has two gaps in step 4.**
+>
+> 1. If saving the order fails, the payment is refunded, but the reservation from step 2 stays. That transaction was already committed, so the rollback in step 4 doesn't undo it.
+> 2. The `try/catch` is **inside** the lambda. With JPA, the SQL is often sent only at commit, which is after the lambda has ended. An error there (e.g. a constraint violation) is not caught, and the customer gets no refund.
+
+Both are solved by putting the `try/catch` **around** `execute()`:
+
+```java
+// Step 4: Save order + confirm inventory — single transaction
+Order savedOrder;
+try {
+    savedOrder = transactionTemplate.execute(status -> {
+        Order order = Order.from(request, paymentResult.getTransactionId());
+        Order saved = orderRepository.save(order);
+        inventoryRepository.confirmReservation(request.getProductId(), request.getQty());
+        return saved;
+    });   // any exception, also one during the commit, leaves execute()
+} catch (RuntimeException e) {
+    // undo what was done BEFORE this transaction
+    paymentGateway.refund(paymentResult.getTransactionId());
+    transactionTemplate.executeWithoutResult(status ->
+        inventoryRepository.releaseReservation(request.getProductId(), request.getQty()));
+    return FulfillmentResult.failure("Order creation failed");
+}
+```
+
+---
+
+## 11. Key points
+
+- `@Transactional` = declarative, through a proxy. `TransactionTemplate` = programmatic, without a proxy. Both use the same `PlatformTransactionManager`.
+- `TransactionTemplate` works for self-invocation, small blocks, loops and conditions.
+- Rollback: throw an exception out of the lambda, or call `status.setRollbackOnly()`.
+- A caught exception without `setRollbackOnly()` still means **commit**, in both approaches.
+- Keep slow external calls outside of the transaction.
+- The template joins an existing transaction by default (`REQUIRED`). Use `REQUIRES_NEW` for real independence.
+- One template has one set of settings. For different settings, create several templates.
+
+## 12. Interview questions
+
+1. **What is the difference between `@Transactional` and `TransactionTemplate`?**
+   The first is declarative and covers a whole method through a proxy. The second is programmatic and covers exactly the code block that you pass to it.
+2. **Why does `@Transactional` not work for self-invocation, and why does `TransactionTemplate`?**
+   `this.method()` doesn't go through the proxy. `TransactionTemplate` starts the transaction itself, so it needs no proxy.
+3. **How do you roll back without throwing an exception?**
+   With `status.setRollbackOnly()` inside the callback.
+4. **What happens if the callback throws an exception?**
+   The transaction is rolled back, and the exception goes on to the caller.
+5. **What is the difference between `execute()` and `executeWithoutResult()`?**
+   `execute()` returns the value of the lambda, `executeWithoutResult()` returns nothing.
+6. **Why should you not call an external API inside a transaction?**
+   The DB connection and the locks are held during the whole call. With many requests, the connection pool runs empty.
+7. **You import 1000 rows, and one bad row must not stop the others. How?**
+   One `transactionTemplate.execute()` per row, with the `try/catch` around it.
+8. **Which transaction does `execute()` use if one is already open?**
+   With the default `REQUIRED` it joins the open one. With `REQUIRES_NEW` it opens a separate one.
+9. **What is compensation?**
+   Undoing already committed or external work with a new action, for example a refund.

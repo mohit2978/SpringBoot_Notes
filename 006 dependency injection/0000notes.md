@@ -1,25 +1,19 @@
-
+# Dependency Injection
 
 ## 1. What is Dependency Injection (DI)?
 
-Dependency Injection is a software design pattern used to implement **Inversion of Control (IoC)**. It allows a class to remain independent of its dependencies by externalizing their creation and configuration.
+**Dependency Injection** means: a class doesn't create the objects it needs. It gets them **from outside**. In Spring, the IoC container does this. DI is the design pattern used to implement **Inversion of Control (IoC)**.
 
-### Core Objectives of Dependency Injection:
-- **Decoupling:** Makes classes independent of their dependencies.
-- **Removes Hardcoded Implementations:** Strips out hardcoded `new` instantiations of concrete classes and allows dependencies to be injected from an external container (the Spring IoC Container).
-- **Enables S.O.L.I.D Principles:** Fulfills the **Dependency Inversion Principle (DIP)** and the **Single Responsibility Principle (SRP)**.
+**What it is good for:**
+- **Decoupling:** classes are independent of how their dependencies are created and configured.
+- **No hardcoded `new`** of concrete classes.
+- **It supports the SOLID principles,** especially Dependency Inversion (DIP) and Single Responsibility (SRP).
 
-![Dependency Inversion Principle & DI](./svgs/01_tight_coupling_vs_dependency_inversion.svg)
-
----
-
-### Understanding the Problem: Tight Coupling
-
-Consider the following naive implementation:
+### The problem: tight coupling
 
 ```java
 public class User {
-    // Tightly coupled concrete instantiation
+    // tightly coupled: concrete instantiation
     Order order = new Order();
 
     public User() {
@@ -34,11 +28,12 @@ public class Order {
 }
 ```
 
-#### Major Issues with this Structure:
-1. **Both `User` and `Order` are Tightly Coupled:**
-   The `User` class directly controls the creation lifecycle of `Order`.
-2. **Fragile to Requirement Changes:**
-   Suppose the `Order` creation logic changes in the future (e.g., `Order` becomes an `interface` implemented by multiple concrete classes):
+![Tight coupling problem](svgs/01-tight-coupling-problem.svg)
+
+**What is wrong here?**
+
+1. **`User` and `Order` are tightly coupled.** `User` controls how and when its `Order` is created.
+2. **It is fragile when requirements change.** Suppose `Order` becomes an interface with several implementations:
 
    ```java
    public interface Order {
@@ -51,39 +46,40 @@ public class Order {
    }
    ```
 
-   Now, the `User` class is forced to modify its internal source code:
+   Now the `User` class itself must be changed:
+
    ```java
    public class User {
-       // Code modified directly inside User class!
+       // code modified directly inside the User class!
        Order order = new OnlineOrder();
    }
    ```
-   Every time an implementation changes, caller classes must be modified and recompiled.
 
-3. **Breaks the Dependency Inversion Principle (DIP) of S.O.L.I.D:**
-   > **Dependency Inversion Principle (DIP):**
-   > High-level modules should not depend on low-level modules; both should depend on abstractions (interfaces). Do **NOT** depend on concrete implementations.
+   Every time the implementation changes, the calling classes have to be modified and recompiled.
+3. **It breaks the Dependency Inversion Principle (DIP) of SOLID.**
 
-   - `new OnlineOrder()` is a concrete class, violating DIP.
-   - **The DIP Inversion Solution:** Pass the dependency through an external provider (like a constructor):
-     ```java
-     public class User {
-         private Order order;
+### The Dependency Inversion Principle
 
-         // Whosoever uses User will create the concrete Order and pass it here!
-         public User(Order orderObj) {
-             this.order = orderObj;
-         }
-     }
-     ```
+> High-level modules should not depend on low-level modules. Both should depend on **abstractions** (interfaces). Do **not** depend on concrete implementations.
 
----
+![Dependency Inversion Principle](svgs/02-dependency-inversion-principle.svg)
 
-### How Spring Boot Solves This: Automated Dependency Inversion (Inversion of Control) 
+`new OnlineOrder()` is a concrete class, so it violates DIP. The solution is to pass the dependency in from outside, for example through the constructor:
 
-Through Dependency Injection
+```java
+public class User {
+    private Order order;
 
-In Spring Boot, the framework takes over the creation and management of dependency beans:
+    // whoever uses User creates the concrete Order and passes it in
+    public User(Order orderObj) {
+        this.order = orderObj;
+    }
+}
+```
+
+### How Spring Boot solves it
+
+Spring creates and connects the objects for us:
 
 ```java
 @Component
@@ -97,42 +93,50 @@ public class User {
 }
 ```
 
-- When `@Autowired` is used, Spring searches its ApplicationContext for a bean matching the required type (`Order`).
-- If found, Spring injects that bean into `User`.
-- **Key Takeaway:** *Dependency Injection is the mechanism through which Spring Boot fulfills the Dependency Inversion Principle.*
+`@Autowired` tells Spring to search its `ApplicationContext` for a bean of the required type (`Order`) and inject it into `User`.
+
+> **DI and DIP are not the same:**
+> - **DI** = *how* you get the object (from outside).
+> - **DIP** = *what* you depend on (an interface, not a concrete class).
+>
+> DI makes DIP easy, but doesn't enforce it. If `Order` is a concrete class, as in the example above, you use DI, but you still depend on a concrete class.
 
 ---
 
-## 2. Spring Bean Lifecycle with Dependency Injection
+## 2. How does Spring find the right bean?
 
-To understand how and when dependencies are supplied, review the execution order within the Spring IoC Container:
+![How Spring finds the dependency](svgs/03-how-spring-finds-the-dependency.svg)
 
-![Spring Bean Lifecycle and DI](./svgs/02_spring_bean_lifecycle_and_di.svg)
-
-### Lifecycle Sequence:
-1. **Application Start:** Spring Boot initializes and triggers context startup.
-2. **IoC Container Started:** Bean definitions and application configuration are loaded into memory.
-3. **Construct Bean:** Spring instantiates the bean instance (via constructor).
-4. **Inject Dependency Into Constructed Bean:** Dependencies are resolved and injected into the bean (via Reflection for fields/setters, or during construction for constructor injection).
-5. **`@PostConstruct` Callback:** Any method annotated with `@PostConstruct` is executed after all dependencies are injected.
-6. **Use the Bean:** The fully initialized bean is active and serving application requests.
-7. **`@PreDestroy` Callback:** Pre-destruction cleanup methods execute as the ApplicationContext begins shutting down.
-8. **Bean Destroyed:** Resources are released and the bean is removed from memory.
+Section 7 explains the case "found 2 or more" in detail.
 
 ---
 
-## 3. The Three Ways to Inject Dependencies
+## 3. When does injection happen in the bean lifecycle?
 
-Spring Boot provides three primary injection mechanisms:
-1. **Field Injection**
-2. **Setter Injection**
-3. **Constructor Injection** *(Widely used and recommended in industry!)*
+1. **Application start**
+2. **IoC container starts:** configuration and bean definitions are loaded.
+3. **Construct the bean:** the constructor is called.
+4. **Inject the dependencies** into the constructed bean. (With constructor injection, this happens **together** with step 3.)
+5. **`@PostConstruct`** methods run, after everything has been injected.
+6. **Use the bean**
+7. **`@PreDestroy`** methods run when the context is shutting down.
+8. **Bean destroyed**
+
+More about this in [005 bean lifecycle](../005%20bean%20lifecycle/0000notes.md).
 
 ---
 
-## 4. Field Injection: Mechanism & Drawbacks
+## 4. The three ways to inject
 
-In Field Injection, the dependency is injected directly into class fields using the `@Autowired` annotation.
+1. **Field injection**
+2. **Setter injection**
+3. **Constructor injection** *(recommended, and the standard in the industry)*
+
+![Three ways of injection](svgs/04-three-ways-of-injection.svg)
+
+### 4.1 Field injection
+
+`@Autowired` is written directly on the field.
 
 ```java
 @Component
@@ -158,7 +162,6 @@ public class Order {
 }
 ```
 
-### Console Output During Startup:
 ```text
 Tomcat initialized with port 8080 (http)
 Starting service [Tomcat]
@@ -167,18 +170,16 @@ order initialized
 Started SpringbootApplication in 0.811 seconds
 ```
 
-### How Spring Executes Field Injection Internally:
-1. Spring calls the default zero-argument constructor (`new User()`).
-2. Spring uses the **Java Reflection API** (`field.setAccessible(true)`) to iterate over private fields and inject the required bean.
+**How it works:** Spring calls the constructor (`new User()`), and then writes the bean into the private field with the **Java Reflection API** (`field.setAccessible(true)`).
 
-![Field Injection & Drawbacks](./svgs/03_field_injection_and_drawbacks.svg)
+`Order` is `@Lazy`, but it is still created at startup, because the eager `User` needs it.
 
-### Advantages:
-- Extremely quick and concise to write in small scripts or rapid prototypes.
+**Advantage:** very short to write. Fine for a quick prototype or in test classes.
 
-### Why Field Injection is Discouraged (3 Critical Drawbacks):
+**Three drawbacks:**
 
-#### 1. Cannot be Used with Immutable (`final`) Fields:
+**1. No `final` fields**
+
 ```java
 @Component
 public class User {
@@ -186,23 +187,25 @@ public class User {
     public final Order order; // COMPILE ERROR: Variable 'order' might not have been initialized
 }
 ```
-- In Java, `final` fields must be assigned a value during object construction.
-- Because Field Injection happens *after* the constructor completes via Reflection, fields cannot be made `final`.
-- This leaves the bean mutable and breaks immutability and thread-safety standards.
 
-#### 2. High Risk of `NullPointerException` (NPE) Outside Spring:
-If someone instantiates `User` manually in code or tests:
+A `final` field must get its value during construction, but field injection happens *afterwards*. So the class can't be immutable.
+
+**2. `NullPointerException` outside Spring**
+
 ```java
-User userObj = new User(); // Default constructor called; order is still null!
-userObj.process();         // THROWS NullPointerException at runtime!
+User userObj = new User(); // order is still null!
+userObj.process();         // NullPointerException at runtime
 ```
-- Spring does not enforce dependencies when instantiating the class outside the IoC Container.
-- This creates a hidden contract: looking at the constructor `User()`, there is no indication that `Order` is mandatory.
 
-#### 3. Difficult and Clunky Unit Testing:
-Because there is no constructor or setter, you cannot pass mock dependencies directly:
+The constructor `User()` doesn't show that an `Order` is required. It's a **hidden dependency**.
+
+![Field injection hides dependencies](svgs/05-field-injection-hidden-dependency.svg)
+
+**3. Clumsy unit tests**
+
+There is no constructor or setter to pass a mock in:
+
 ```java
-// Without reflection, this cannot set the mock order:
 class UserTest {
     private Order orderMockObj;
     private User user;
@@ -211,18 +214,20 @@ class UserTest {
     public void setup() {
         this.orderMockObj = Mockito.mock(Order.class);
         this.user = new User();
-        // How do we inject orderMockObj into user? No constructor or setter exists!
+        // how do we get orderMockObj into user? There is no constructor or setter!
     }
 }
 ```
-To test this, you are forced to rely on Mockito's internal reflection engine:
+
+You have to let Mockito set the private field with reflection:
+
 ```java
 class UserTest {
     @Mock
     private Order orderMockObj;
 
     @InjectMocks
-    private User user; // Uses Reflection to inject mock into private field
+    private User user; // Mockito puts the mock into the private field
 
     @BeforeEach
     public void setup() {
@@ -230,13 +235,12 @@ class UserTest {
     }
 }
 ```
-- Requires framework-heavy reflection runners, slowing down test execution and coupling unit tests to reflection tools.
 
----
+This works, but it's less obvious. If a mock is missing, `@InjectMocks` doesn't complain, and you get a `NullPointerException` later.
 
-## 5. Setter Injection: Mechanism & Tradeoffs
+### 4.2 Setter injection
 
-In Setter Injection, dependencies are supplied through public setter methods annotated with `@Autowired`.
+`@Autowired` is written on a setter method. Spring creates the object first, then calls the setter.
 
 ```java
 @Component
@@ -254,38 +258,39 @@ public class User {
 }
 ```
 
-![Setter Injection Workflow](./svgs/04_setter_injection_workflow.svg)
+**Advantages:**
+1. **It can be changed later:** for example from `OnlineOrder` to `OfflineOrder`, by calling the setter again.
+2. **Easy unit tests**, no reflection:
 
-### Advantages:
-1. **Reconfigurable at Runtime:**
-   The dependency can be replaced after bean creation (e.g., dynamically switching from `OnlineOrder` to `OfflineOrder` by calling `setOrderDependency(...)`).
-2. **Simplified Unit Testing:**
-   Allows direct mock assignment in tests without reflection:
    ```java
    User user = new User();
-   user.setOrderDependency(mockOrder); // Direct and clean
+   user.setOrderDependency(mockOrder);
    ```
 
-### Disadvantages:
-1. **Fields Cannot Be Marked as `final`:**
-   Because the setter is called after object construction, fields cannot be immutable.
-2. **Risk of Incomplete State:**
-   An object can exist in an uninitialized, broken state if the setter is not called.
-3. **Poor Maintainability & Readability:**
-   Developers inspecting class declarations often overlook setters placed at the bottom of the file.
+**Disadvantages:**
+1. **No `final` fields**, because the setter runs after construction.
+2. **Risk of an incomplete object:** if nobody calls the setter, `order` is `null`.
+3. **Easy to overlook:** the setter may be far down in the file.
 
----
+**Good use: optional dependencies.**
 
-## 6. Constructor Injection (Industry Standard)
+```java
+@Autowired(required = false)            // not called if there is no such bean
+public void setMailSender(MailSender mailSender) { this.mailSender = mailSender; }
+```
 
-In Constructor Injection, dependencies are supplied directly as arguments to the class constructor. **No reflection is used by Spring to perform injection.**
+> **Careful:** beans are singletons. Changing a dependency at runtime affects **all** users of the application at once.
+
+### 4.3 Constructor injection (recommended)
+
+The dependencies are parameters of the constructor.
 
 ```java
 @Component
 public class User {
     private final Order order;
 
-    // Single constructor: @Autowired is optional in Spring 4.3+
+    // only one constructor: @Autowired is optional (since Spring 4.3)
     public User(Order order) {
         this.order = order;
         System.out.println("User initialized");
@@ -293,28 +298,36 @@ public class User {
 }
 ```
 
-### Execution Log:
 ```text
 Tomcat initialized with port 8080 (http)
 order initialized
 User initialized
 Started SpringbootApplication in 0.759 seconds
 ```
-Notice the order of initialization: `order` is initialized **first**, so it can be passed into `User`'s constructor!
 
-![Constructor Injection Rules](./svgs/05_constructor_injection_and_autowiring.svg)
+Compare the order with field injection: now `order` is created **first**, because it has to be passed into the constructor of `User`.
 
----
+> **Correction:** it is often said that constructor injection uses "no reflection". Internally, Spring does call the constructor through reflection. The real point is that **your code and your tests** don't need it: `new User(order)` is plain Java.
 
-### Rules for `@Autowired` on Constructors
+**Less typing with Lombok:**
 
-#### Rule 1: Single Constructor (Spring 4.3+)
-If a Spring Bean has only **one** constructor, `@Autowired` is **not mandatory**. Spring will automatically detect and inject dependencies through that constructor.
+```java
+@Component
+@RequiredArgsConstructor          // generates the constructor for all final fields
+public class User {
+    private final Order order;
+    private final Invoice invoice;
+}
+```
 
-#### Rule 2: Multiple Constructors
-If a class has **more than one constructor**, `@Autowired` is **mandatory** on the constructor you want Spring to use.
+#### Which constructor does Spring use?
 
-If `@Autowired` is omitted when multiple constructors exist:
+![Which constructor does Spring use](svgs/07-which-constructor-does-spring-use.svg)
+
+**Rule 1: one constructor.** `@Autowired` is **not needed**.
+
+**Rule 2: several constructors.** `@Autowired` is needed on the one Spring should use. Without it:
+
 ```java
 @Component
 public class User {
@@ -330,12 +343,14 @@ public class User {
     }
 }
 ```
-Spring Boot crashes at startup with:
+
 ```text
-Caused by: org.springframework.beans.BeanInstantiationException: 
+Caused by: org.springframework.beans.BeanInstantiationException:
 Failed to instantiate [com.conceptandcoding.learningspringboot.User]: No default constructor found
 ```
-**The Fix:** Explicitly annotate the target constructor with `@Autowired`:
+
+**Fix:**
+
 ```java
 @Autowired
 public User(Invoice invoice) {
@@ -343,55 +358,57 @@ public User(Invoice invoice) {
 }
 ```
 
+> If one of the constructors is the **no-argument** one, Spring silently uses that one. The application starts, but your dependencies are `null`.
+
 ---
 
-## 7. Why Constructor Injection is Recommended
+## 5. Why constructor injection is recommended
 
-![Why Constructor Injection is Recommended](./svgs/06_why_constructor_injection_recommended.svg)
+1. **The object is always complete**
+   - It can't be created without its required dependencies, so no `NullPointerException` because of a forgotten one.
+   - No `if (order == null)` checks.
+2. **Immutable with `final`**
+   - `private final Order order;` can't be replaced after construction, which is also safer with many threads.
+3. **Problems show up early**
+   - A missing dependency is visible in the code: `new User()` doesn't even compile.
+4. **Plain Java unit tests**
 
-### The 4 Major Pillars:
-
-1. **Guaranteed 100% Complete Initialization (Zero NPE):**
-   - An object cannot be instantiated without passing its mandatory dependencies.
-   - Prevents `NullPointerException` during runtime.
-   - Eliminates redundant defensive `if (order == null)` checks.
-
-2. **Full Immutability with `final` Fields:**
-   - Dependency references can be declared `final`:
-     ```java
-     private final Order order;
-     ```
-   - Guarantees thread safety and ensures dependencies cannot be mutated after bean construction.
-
-3. **Fail-Fast at Application Startup:**
-   - If a required dependency bean is missing, the application fails to start immediately:
-     ```text
-     APPLICATION FAILED TO START
-     Description:
-     Parameter 0 of constructor in com.conceptandcoding.learningspringboot.User 
-     required a bean of type 'Order' that could not be found.
-     ```
-   - Errors are caught at compile/boot time rather than surfacing as runtime bugs in production.
-
-4. **Pure POJO Unit Testing:**
-   - No Spring context, no Mockito reflection runners, no `@InjectMocks` magic needed.
    ```java
    Order mockOrder = Mockito.mock(Order.class);
-   User user = new User(mockOrder); // Fast, direct POJO testing!
+   User user = new User(mockOrder);
    ```
 
-### Built-in Code Smell Alarm:
-When a class has too many constructor arguments (e.g., 7–10 parameters), it is an immediate visible indicator that the class is doing too much and violates the **Single Responsibility Principle (SRP)**. Field injection dangerously masks this architectural flaw.
+**Bonus: a built-in alarm.** A constructor with 7 to 10 parameters shows immediately that the class does too much and violates the **Single Responsibility Principle**. Field injection hides this.
+
+> **Correction:** "only constructor injection fails fast" is not true. If a required bean is **missing**, the application doesn't start with **any** of the three types:
+>
+> ```text
+> APPLICATION FAILED TO START
+> Description:
+> Parameter 0 of constructor in com.conceptandcoding.learningspringboot.User
+> required a bean of type 'Order' that could not be found.
+> ```
+>
+> (For a field it says `Field order in ... required a bean of type ...`.) The difference is **outside** Spring: in tests, or with a manual `new`.
+
+### Comparison
+
+![Injection types compared](svgs/06-injection-types-compared.svg)
+
+| | Field | Setter | Constructor |
+|---|---|---|---|
+| **`final` possible?** | no (compile error) | no | **yes** |
+| **`NullPointerException` risk** | high outside Spring | medium, if the setter is skipped | **none for forgotten dependencies** |
+| **Unit test** | `@InjectMocks` or reflection | call the setter | **`new User(mock)`** |
+| **Missing bean** | startup fails | startup fails | startup fails |
+| **Circular dependency** | startup fails since Boot 2.6 (hidden before) | the same | always fails |
+| **Recommendation** | avoid | optional dependencies | **everything required** |
 
 ---
 
-## 8. Common Dependency Injection Issues & Solutions
+## 6. Common issue 1: circular dependency
 
-### Issue 1: Circular Dependency
-
-A Circular Dependency occurs when Bean A depends on Bean B, and Bean B directly or indirectly depends on Bean A.
-
-![Circular Dependency Problem](./svgs/07_circular_dependency_problem.svg)
+Bean A needs bean B, and bean B (directly or indirectly) needs bean A.
 
 ```java
 @Component
@@ -407,7 +424,8 @@ public class Invoice {
 }
 ```
 
-#### Application Failure at Startup:
+![Circular dependency problem](svgs/08-circular-dependency-problem.svg)
+
 ```text
 ***************************
 APPLICATION FAILED TO START
@@ -415,29 +433,22 @@ APPLICATION FAILED TO START
 
 Description:
 The dependencies of some of the beans in the application context form a cycle:
-
-┌───┐
-|  invoice
-↑   ↓
-|  order
-└───┘
 ```
 
-> **Note:** Starting with Spring Boot 2.6, circular references are prohibited by default.
+Below this line, Spring Boot lists the beans of the cycle: here `invoice` and `order`, each pointing to the other.
 
----
+> **Since Spring Boot 2.6** circular references are forbidden by default. Before that, Spring could resolve them for field and setter injection, by handing out a half-finished bean. With **constructor** injection it was never possible. The switch `spring.main.allow-circular-references=true` brings the old behaviour back. Use it only as a temporary help for old projects.
 
-### Solutions to Circular Dependencies:
+### Solution 1: refactoring (best practice)
 
-![Circular Dependency Solutions](./svgs/08_circular_dependency_solutions.svg)
+A circle usually means that the responsibilities aren't split well. Move the logic both classes need into a third one:
 
-#### Solution 1: Code Refactoring (Recommended & Best Practice)
-The presence of a circular dependency indicates poor architectural design. Extract the shared logic that both classes need into a separate third service:
+![Circular dependency refactoring](svgs/09-circular-dependency-refactoring.svg)
 
 ```java
 @Service
 public class CommonOrderInvoiceService {
-    // Shared functionality extracted here
+    // the shared functionality
 }
 
 @Component
@@ -456,12 +467,16 @@ public class Invoice {
     }
 }
 ```
-This turns the circular dependency graph into a clean **Directed Acyclic Graph (DAG)**.
 
----
+The circle has become a clean graph without cycles (a *Directed Acyclic Graph*, DAG).
 
-#### Solution 2: Using `@Lazy` on `@Autowired`
-Annotate the dependency on one of the beans with `@Lazy`. Instead of instantiating the real bean immediately, Spring injects a **CGLIB dynamic proxy**, breaking the startup initialization loop:
+> Another clean way is **events**: `Order` publishes an `OrderPlacedEvent`, and `Invoice` listens to it with `@EventListener`. Then `Order` doesn't need to know `Invoice` at all.
+
+### Solution 2: `@Lazy` at one injection point
+
+Spring injects a **proxy** instead of the real bean, which breaks the circle at startup:
+
+![Circular dependency with Lazy](svgs/10-circular-dependency-lazy.svg)
 
 ```java
 @Component
@@ -472,19 +487,17 @@ public class Order {
 
 @Component
 public class Invoice {
-    @Lazy // Injects a proxy bean; resolves circular reference at startup
+    @Lazy // injects a proxy, so the circle is broken
     @Autowired
     private Order order;
 }
 ```
 
-- When the application starts, Spring injects a proxy into `Invoice.order`.
-- The real `Order` bean is only initialized when a method on `order` is actually called.
+- `Invoice.order` holds a proxy. The proxy looks up the real `Order` when a method is called.
+- One `@Lazy` is enough. It works with constructor injection too: `public Invoice(@Lazy Order order)`.
+- The real `Order` is still created at startup here, since it is a normal singleton. Only the *lookup* is delayed.
 
----
-
-#### Solution 3: Using `@PostConstruct` (Not Recommended)
-Manually setting dependencies inside a lifecycle callback:
+### Solution 3: `@PostConstruct` (not recommended)
 
 ```java
 @Component
@@ -494,28 +507,27 @@ public class Order {
 
     @PostConstruct
     public void init() {
-        invoice.setOrder(this); // Manual wiring
+        invoice.setOrder(this); // manual wiring
     }
 }
 
 @Component
 public class Invoice {
-    private Order order; // Not @Autowired
+    private Order order; // not @Autowired
 
     public void setOrder(Order order) {
         this.order = order;
     }
 }
 ```
-*Why this is discouraged:* It bypasses the IoC container's automated wiring and reintroduces manual dependency management, risking race conditions.
+
+Why not? You are wiring by hand what the IoC container should do. `Invoice` is incomplete until `init()` has run. And `this` is the raw object without its proxy, so `@Transactional` or `@Async` on `Order` wouldn't work when called from `Invoice`.
 
 ---
 
-### Issue 2: Unsatisfied Dependency (Bean Ambiguity)
+## 7. Common issue 2: several beans of the same type
 
-When an interface has multiple implementing beans in the ApplicationContext, Spring cannot determine which bean to inject.
-
-![Unsatisfied Dependency Resolution](./svgs/09_unsatisfied_dependency_primary_qualifier.svg)
+If an interface has several implementing beans, Spring can't know which one you want:
 
 ```java
 public interface Order { }
@@ -529,23 +541,21 @@ public class OfflineOrder implements Order { }
 @Component
 public class User {
     @Autowired
-    private Order order; // Which one should Spring inject?
+    private Order order; // which one should Spring inject?
 }
 ```
 
-#### Startup Exception:
 ```text
 APPLICATION FAILED TO START
-UnsatisfiedDependencyException: Error creating bean with name 'user': 
+UnsatisfiedDependencyException: Error creating bean with name 'user':
 expected single matching bean but found 2: onlineOrder, offlineOrder
 ```
 
----
+The cause inside it is a `NoUniqueBeanDefinitionException`.
 
-### Solutions for Unsatisfied Dependency:
+![Primary vs Qualifier](svgs/11-primary-vs-qualifier.svg)
 
-#### Solution 1: `@Primary` Annotation
-Mark one implementation with `@Primary`. Spring will pick it as the default bean whenever ambiguity arises:
+### Solution 1: `@Primary` (the default)
 
 ```java
 @Primary
@@ -560,12 +570,11 @@ public class OfflineOrder implements Order {
 @Component
 public class User {
     @Autowired
-    private Order order; // Spring automatically injects OnlineOrder
+    private Order order; // Spring injects OnlineOrder
 }
 ```
 
-#### Solution 2: `@Qualifier` Annotation
-Use `@Qualifier` to explicitly specify the exact bean name at the injection site:
+### Solution 2: `@Qualifier` (the exact choice)
 
 ```java
 @Component
@@ -577,40 +586,91 @@ public class OfflineOrder implements Order {
 public class User {
     @Qualifier("offlineOrderName")
     @Autowired
-    private Order order; // Explicitly injects OfflineOrder
+    private Order order; // injects OfflineOrder
 }
 ```
 
-- If both `@Primary` and `@Qualifier` are present, `@Qualifier` takes precedence.
+`@Qualifier` on the class is optional: **the bean name works too**, so `@Qualifier("offlineOrder")` is enough. With constructor injection it goes in front of the parameter:
 
-![@Primary vs @Qualifier Comparison](./svgs/09_primary_vs_qualifier_comparison.svg)
+```java
+public User(@Qualifier("offlineOrder") Order order) {
+    this.order = order;
+}
+```
+
+### `@Primary` vs `@Qualifier`
+
+| | `@Primary` | `@Qualifier` |
+|---|---|---|
+| Written on | the bean | the injection point (and optionally the bean) |
+| Meaning | "take me by default" | "I want exactly this one" |
+| Caller has to know about it | no | yes, by name |
+| How many | at most one per type | as many as you like |
+| If both are used | loses | **wins** |
+
+> **Without any annotation:** if the field or parameter name equals a bean name (`Order offlineOrder`), Spring uses that bean. It works, but a simple rename can break it, so prefer an explicit annotation.
+
+### Solution 3: inject all of them
+
+Very practical when the choice is made at **runtime** (the strategy pattern):
+
+```java
+@Service
+public class CheckoutService {
+    private final Map<String, Order> orders;       // key = bean name
+
+    public CheckoutService(Map<String, Order> orders) {
+        this.orders = orders;                      // {onlineOrder=..., offlineOrder=...}
+    }
+
+    public void checkout(String type) {
+        orders.get(type).process();                // e.g. "onlineOrder"
+    }
+}
+```
+
+`List<Order>` works the same way and contains all implementations. A new implementation is picked up automatically, without changing this class.
 
 ---
 
-## 9. Comprehensive Comparison Matrix
+## Key points
 
-![DI Types Comparison Matrix](./svgs/10_injection_types_comparison_matrix.svg)
+- DI = a class gets its dependencies from outside instead of creating them with `new`.
+- DI is the technique. DIP is the principle: depend on **interfaces**, not on concrete classes.
+- Spring looks for beans by **type** first. If there are several: `@Qualifier`, then `@Primary`, then the name.
+- **Use constructor injection** for everything required: complete objects, `final` fields, simple tests. Setter injection is for optional things. Avoid field injection.
+- One constructor needs no `@Autowired`. With several, mark one.
+- A missing bean stops the startup with all three injection types.
+- Circular dependency: refactor. `@Lazy` is only a quick fix.
+- Several implementations: `@Primary` for the default, `@Qualifier` for the exact choice, `Map` or `List` for all.
 
-| Evaluation Criteria | Field Injection | Setter Injection | Constructor Injection |
-| :--- | :--- | :--- | :--- |
-| **Uses Java Reflection?** | Yes (`field.setAccessible`) | Yes (method reflection) | **No** (Direct invocation) |
-| **Supports `final` (Immutable)?**| No (Compilation error) | No (Fields must be mutable) | **Yes** (100% immutable) |
-| **Risk of `NullPointerException`?** | High (outside Spring) | Medium (if setter skipped) | **Zero** (Mandatory params) |
-| **Unit Test Ease** | Difficult (`@InjectMocks`) | Easy (call setter) | **Easiest** (Pure POJO `new`) |
-| **Fail-Fast Safety** | Poor (fails at runtime) | Partial (post-creation) | **Instant** (Startup failure) |
-| **Circular Dependency Handling**| Hidden / Silently masked | Handled | Caught immediately |
-| **Industry Adoption** | **Discouraged** | Optional / Rare cases | **Gold Standard (Recommended)** |
+## Interview questions
 
----
-
-## 10. Summary Cheat Sheet for Interviews
-
-1. **Why does Spring recommend Constructor Injection?**
-   It guarantees mandatory dependencies are initialized, enables `final` immutability, fails fast if dependencies are missing, and requires no reflection or framework dependencies for unit tests.
-2. **When is `@Autowired` optional?**
-   From Spring 4.3 onwards, if a class defines **only one constructor**, `@Autowired` can be omitted.
-3. **How do you resolve a Circular Dependency?**
-   - *Best Practice:* Refactor and extract common functionality to a separate shared service.
-   - *Framework Fix:* Use `@Lazy` on one of the injection points to inject a CGLIB proxy.
-4. **How do you resolve multiple candidate beans for an interface?**
-   Use `@Primary` on the default implementation, or `@Qualifier("beanName")` for explicit selection at the injection point.
+1. **What is Dependency Injection? How is it related to IoC?**
+   IoC means the framework controls the creation of objects. DI is the way it does that: it passes the dependencies in from outside.
+2. **What is the difference between Dependency Injection and Dependency Inversion?**
+   DI is a technique for supplying objects. Dependency Inversion is a design principle: depend on abstractions, not on concrete classes.
+3. **Which types of injection exist, and which one is recommended?**
+   Field, setter and constructor. Constructor injection: it guarantees complete objects, allows `final` fields, and makes tests simple.
+4. **When is `@Autowired` optional?**
+   Since Spring 4.3, if the class has only one constructor.
+5. **Why is field injection discouraged?**
+   No `final` fields, hidden dependencies, `null` outside Spring, and harder unit tests.
+6. **When would you use setter injection?**
+   For optional dependencies or ones that must be changeable later.
+7. **How does `@Autowired` decide which bean to inject?**
+   First by type. If there are several: `@Qualifier`, then `@Primary`, then the field or parameter name as the bean name. Otherwise an exception.
+8. **What is a circular dependency, and how do you resolve it?**
+   Two beans need each other. Best: refactor the shared logic into a third class, or use events. Quick fix: `@Lazy` at one injection point.
+9. **Why can't Spring resolve a circular dependency with constructor injection?**
+   To create A it needs a finished B, and for B a finished A. With field injection it could hand out a half-finished object, but Boot 2.6+ forbids that as well by default.
+10. **How does `@Lazy` break the circle?**
+    Spring injects a proxy, so the real bean isn't needed yet. The proxy looks it up on the first method call.
+11. **`@Primary` vs `@Qualifier`?**
+    `@Primary` marks the default bean. `@Qualifier` selects one exactly at the injection point, and wins if both are present.
+12. **How do you make a dependency optional?**
+    `@Autowired(required = false)` on a setter, or a parameter of type `Optional<X>` or `ObjectProvider<X>`.
+13. **How do you inject all implementations of an interface?**
+    With a `List<X>` or a `Map<String, X>`, where the keys are the bean names.
+14. **What does a constructor with 10 parameters tell you?**
+    The class probably has too many responsibilities and should be split.

@@ -22,7 +22,7 @@ An application often runs in several environments:
 
 Each environment may use its own database and configuration.
 
-![Environment separation and profile-specific configuration files](svg/01-environments-and-properties.svg)
+![One codebase, many environments](svgs/01-one-codebase-many-environments.svg)
 
 | Setting | Dev | QA | Production |
 | --- | --- | --- | --- |
@@ -46,13 +46,12 @@ The credential strings are illustrative values. Other settings that may differ i
 
 Place the configuration files under `src/main/resources`:
 
-```text
-src/main/resources/
-├── application.properties
-├── application-dev.properties
-├── application-qa.properties
-└── application-prod.properties
-```
+| File in `src/main/resources/` | When is it used? |
+| --- | --- |
+| `application.properties` | always |
+| `application-dev.properties` | only if the profile `dev` is active |
+| `application-qa.properties` | only if the profile `qa` is active |
+| `application-prod.properties` | only if the profile `prod` is active |
 
 The naming convention is:
 
@@ -144,6 +143,24 @@ username: defaultUsername password: defaultPassword
 
 The `dev`, `qa`, and `prod` files are not all loaded merely because they exist. In the absence of explicitly active profiles, Spring uses its default profile; this example has no `application-default.properties`.
 
+### ⚠️ Trap on Windows: `${username}`
+
+The examples in this note use the key `username` because it is short. **If you try them on Windows, you will probably see your Windows login name instead of `defaultUsername` or `qaUsername`.** Windows always has an environment variable `USERNAME`, and environment variables are stronger than property files.
+
+![Username trap on Windows](svgs/11-username-trap-on-windows.svg)
+
+Use a key with your own prefix, in the files and in the code:
+
+```properties
+db.username=qaUsername
+db.password=qaPassword
+```
+
+```java
+@Value("${db.username}")
+String username;
+```
+
 ---
 
 ## 4. ⚙️ Activate a Spring profile
@@ -163,7 +180,7 @@ The following 1 profile is active: "qa"
 username: qaUsername password: qaPassword
 ```
 
-![QA profile selection, property resolution, injection, and output](svg/02-profile-resolution.svg)
+![QA profile: from the files to the output](svgs/02-qa-profile-from-file-to-output.svg)
 
 ### Option B: Select it when starting with Maven
 
@@ -258,17 +275,7 @@ mvn spring-boot:run -Pproduction
 3. **The Spring Boot Maven plugin reads this property.** Its `run` goal starts the application with the Spring profile `prod`. [Spring Boot Maven run goal](https://docs.spring.io/spring-boot/3.5/maven-plugin/run.html).
 4. **Spring Boot applies `prod`:** it uses `application-prod.properties` alongside common configuration, and beans with `@Profile("prod")` become eligible for registration.
 
-```text
-Command: -Pproduction
-        ↓ Maven selects this ID
-pom.xml: <id>production</id>
-        ↓ Supplies a plugin configuration property
-spring-boot.run.profiles=prod
-        ↓ spring-boot:run starts the application
-Spring profile: prod
-        ├── application-prod.properties contributes values
-        └── @Profile("prod") beans are eligible
-```
+![From the Maven profile to the Spring profile](svgs/03-maven-profile-to-spring-profile.svg)
 
 ### Why do the names not have to match?
 
@@ -308,6 +315,43 @@ mvn spring-boot:run -Dspring-boot.run.profiles=prod
 > 💡 **Remember:** `-P...` chooses a Maven profile by ID. `spring-boot.run.profiles=...` tells the Spring Boot run goal which Spring profiles to activate. A Maven profile named `production` alone does not automatically activate `prod` or `production` in Spring.
 
 The commands can differ if the Maven profile also changes dependencies or other build settings. This mapping configures `spring-boot:run`; it does not permanently set the active profile for every later `java -jar` launch.
+
+### Option D: Set it when starting the JAR (the usual way on servers)
+
+```shell
+# as a command line argument
+java -jar app.jar --spring.profiles.active=prod
+
+# as a JVM system property (must stand before -jar)
+java -Dspring.profiles.active=prod -jar app.jar
+```
+
+Or as an environment variable, which is typical for Docker, Kubernetes and cloud platforms:
+
+```shell
+# Linux / macOS
+export SPRING_PROFILES_ACTIVE=prod
+
+# Windows PowerShell
+$env:SPRING_PROFILES_ACTIVE = "prod"
+```
+
+**In the IDE:** IntelliJ IDEA has a field "Active profiles" in the run configuration.
+
+### Which setting wins?
+
+![Where to activate a profile](svgs/10-where-to-activate-a-profile.svg)
+
+| Rank | Where | Good for |
+| --- | --- | --- |
+| 1 (strongest) | Command line argument `--spring.profiles.active=...` | one single start |
+| 2 | JVM system property `-Dspring.profiles.active=...` | start scripts |
+| 3 | Environment variable `SPRING_PROFILES_ACTIVE` | Docker, Kubernetes, cloud |
+| 4 (weakest) | `spring.profiles.active` in `application.properties` | a default for developers |
+
+The stronger setting **replaces** the weaker one; the lists are not merged. To **add** a profile without replacing the others, use `spring.profiles.include`.
+
+> 💡 **How to check:** look at the first lines of the log. `The following 1 profile is active: "prod"` or `No active profile set, falling back to 1 default profile: "default"`.
 
 ---
 
@@ -367,6 +411,8 @@ These are separate Java classes. They replace the earlier unconditional componen
 | `prod` | ✅ Registered | Not registered |
 | `dev` | Not registered | ✅ Registered |
 
+![Which bean is created](svgs/04-profile-annotation-which-bean.svg)
+
 If `application.properties` selects `qa`, then:
 
 ```shell
@@ -410,7 +456,7 @@ password=defaultPassword
 spring.profiles.active=prod,qa
 ```
 
-![Multiple active profiles: bean selection and shared property values](svg/03-multiple-profiles.svg)
+![Multiple profiles: two decisions](svgs/05-multiple-profiles-two-decisions.svg)
 
 ### Two decisions happen
 
@@ -423,13 +469,12 @@ spring.profiles.active=prod,qa
 
 In this simple setup, the profile-specific files are in the same configuration location. When both define the same property, the later listed profile wins:
 
-```text
-application.properties
-    → application-prod.properties
-    → application-qa.properties
-    → resolved username = qaUsername
-    → resolved password = qaPassword
-```
+| Order | File | `username` | `password` |
+| --- | --- | --- | --- |
+| 1 | `application.properties` | `defaultUsername` | `defaultPassword` |
+| 2 | `application-prod.properties` | `prodUsername` | `prodPassword` |
+| 3 | `application-qa.properties` | `qaUsername` | `qaPassword` |
+| | **Resolved** | **`qaUsername`** | **`qaPassword`** |
 
 Both beans use `@Value("${username}")` and `@Value("${password}")`, so both receive the same resolved QA values.
 
@@ -490,6 +535,8 @@ Notice that QA defines neither `app.timeout` nor `app.audit-enabled`. Neither pr
 
 For each property, apply common values, then production overrides, then QA overrides:
 
+![Case A: prod, then qa](svgs/06-profile-order-prod-then-qa.svg)
+
 | Property | Common value | After prod | After qa — final value |
 | --- | --- | --- | --- |
 | `username` | `baseUser` | `prodUser` | **`qaUser`** — QA overrides the same key |
@@ -524,6 +571,8 @@ app.name=OrdersApp
 ```
 
 The two profile-specific files stay the same. Now apply common values, then QA overrides, then production overrides:
+
+![Case B: qa, then prod](svgs/07-profile-order-qa-then-prod.svg)
 
 | Property | Common value | After qa | After prod — final value |
 | --- | --- | --- | --- |
@@ -586,7 +635,7 @@ Application 2 configuration:
 spring.profiles.active=app2
 ```
 
-![Shared codebase with an app1-only bean in two separate application contexts](svg/04-application-specific-bean.svg)
+![One codebase, two applications](svgs/08-one-codebase-two-applications.svg)
 
 | Application | Active profile | Result for this bean |
 | --- | --- | --- |
@@ -636,13 +685,13 @@ username=baseUsername
 spring.profiles.active=dev
 ```
 
-```text
-application.properties          → loaded: username=baseUsername
-application-dev.properties      → loaded: overrides with devUsername
-application-default.properties  → not loaded for this profile selection
+| File | Loaded? | Effect |
+| --- | --- | --- |
+| `application.properties` | loaded | `username=baseUsername` |
+| `application-dev.properties` | loaded | overrides with `devUsername` |
+| `application-default.properties` | not loaded for this profile selection | none |
 
-Final username = devUsername
-```
+**Final username = `devUsername`**
 
 **Priority for matching keys:** `application-dev.properties` > `application.properties`.
 
@@ -657,20 +706,23 @@ username=baseUsername
 
 Also ensure no startup argument or environment variable activates a profile.
 
-```text
-No explicit active profile       → Spring uses the default profile
-application.properties          → loaded: username=baseUsername
-application-default.properties  → loaded: overrides with defaultProfileUsername
-application-dev.properties      → not loaded
+There is no explicit active profile, so Spring uses the default profile:
 
-Final username = defaultProfileUsername
-```
+| File | Loaded? | Effect |
+| --- | --- | --- |
+| `application.properties` | loaded | `username=baseUsername` |
+| `application-default.properties` | loaded | overrides with `defaultProfileUsername` |
+| `application-dev.properties` | not loaded | none |
+
+**Final username = `defaultProfileUsername`**
 
 **Priority for matching keys:** `application-default.properties` > `application.properties`.
 
 You do not need to write `spring.profiles.active=default` for this automatic behavior. Spring Boot documents both the default-profile fallback and profile-specific overrides. [Profile-specific files](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.files.profile-specific), [Profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html).
 
 ### Compare the results
+
+![Common vs default vs dev](svgs/09-common-vs-default-vs-dev.svg)
 
 | Configuration | Files contributing values | Winning username |
 | --- | --- | --- |
@@ -691,3 +743,163 @@ spring.profiles.default=dev
 ```
 
 Now, when no profile is explicitly activated, the fallback is `dev` instead of `default`, so the final username is `devUsername`. Put `spring.profiles.active` and `spring.profiles.default` in the common configuration, not in a profile-specific file.
+
+---
+
+## 9. 🧰 More about @Profile
+
+### Conditions with !, & and |
+
+```java
+@Profile("!prod")                 // in every profile except prod
+@Profile("prod & cloud")          // both must be active
+@Profile("dev | qa")              // at least one of them
+@Profile({"dev", "qa"})           // the same as dev | qa
+```
+
+`&` and `|` can't be mixed without parentheses: `"prod & (eu | us)"`.
+
+### Not only on @Component
+
+```java
+@Configuration
+@Profile("dev")                   // applies to all beans in this class
+public class DevConfig {
+
+    @Bean
+    public PaymentService paymentService() { return new FakePaymentService(); }
+}
+```
+
+```java
+@Configuration
+public class StorageConfig {
+
+    @Bean
+    @Profile("prod")              // applies to this bean only
+    public StorageService cloudStorage() { return new CloudStorageService(); }
+
+    @Bean
+    @Profile("!prod")
+    public StorageService localStorage() { return new LocalStorageService(); }
+}
+```
+
+The pair `prod` / `!prod` makes sure that there is **always exactly one** `StorageService`. With only `@Profile("prod")` and `@Profile("dev")`, an application started with `qa` would have none. If another bean needs it, the startup fails.
+
+### In tests
+
+```java
+@SpringBootTest
+@ActiveProfiles("test")           // uses application-test.properties
+class OrderServiceTest { ... }
+```
+
+### @Profile or @ConditionalOnProperty?
+
+| | `@Profile` | `@ConditionalOnProperty` |
+| --- | --- | --- |
+| Question | In which environment are we? | Is this feature switched on? |
+| Depends on | active profiles | the value of one property |
+| Example | fake payment in `dev` | `feature.sms.enabled=true` |
+
+See [009 conditionalOn property](../009%20conditionalOn%20property/0000notes.md).
+
+---
+
+## 10. 📄 Profiles in YAML, and profile groups
+
+### Everything in one YAML file
+
+Instead of several files, `application.yml` can contain several documents, separated by `---`:
+
+```yaml
+db:
+  username: defaultUsername
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+db:
+  username: devUsername
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+db:
+  username: prodUsername
+```
+
+The first part always applies. The others apply only if their profile is active. Separate files such as `application-dev.yml` work as well.
+
+> The older form `spring.profiles: dev` was replaced by `spring.config.activate.on-profile` in Spring Boot 2.4.
+
+### Profile groups
+
+One name can activate several profiles:
+
+```properties
+spring.profiles.group.production=prod,monitoring,cloud
+```
+
+`--spring.profiles.active=production` now also activates `prod`, `monitoring` and `cloud`.
+
+---
+
+## 11. 🔐 Don't put real passwords into these files
+
+`application-prod.properties` is part of the JAR and usually also of the Git repository, so everybody with access can read it. The passwords in this note are only illustrative values. For real ones, use a placeholder, and let the server supply the value:
+
+```properties
+db.username=orders_app
+db.password=${DB_PASSWORD}
+```
+
+`DB_PASSWORD` then comes from an environment variable, a Kubernetes secret, or a tool such as Vault. If it is missing, a bean that reads it with `@Value("${db.password}")` makes the startup fail, so you notice the problem immediately. Settings that Spring Boot binds itself, such as `spring.datasource.password`, may instead receive the literal text `${DB_PASSWORD}`, and you only see a failed login.
+
+---
+
+## ✅ Key points
+
+- One codebase, different settings: `application.properties` + `application-{profile}.properties`.
+- The common file is **always** loaded. The profile file overrides only **matching keys**.
+- With several active profiles, the **last** one that defines a key wins.
+- `@Profile` decides **whether a bean exists**. It does not decide which property file the bean reads.
+- Without an active profile, Spring uses the profile `default`. As soon as any profile is active, `default` is not used.
+- Priority: command line > JVM property > environment variable > `application.properties`.
+- Maven profiles (`-P`) and Spring profiles are two different things, connected only through `spring-boot.run.profiles`.
+- Don't use `username` as a key: it collides with a Windows environment variable.
+- `spring.profiles.active` may not be set inside a profile-specific file.
+
+## 🎤 Interview questions
+
+1. **What are Spring profiles, and why do we use them?**
+   A way to have different configuration values and beans for each environment, with the same codebase.
+2. **How do you activate a profile?**
+   With `spring.profiles.active`: as a command line argument, a JVM property, an environment variable (`SPRING_PROFILES_ACTIVE`), or in `application.properties`.
+3. **Which one wins if it is set in several places?**
+   The command line argument, then the JVM property, then the environment variable, then the file.
+4. **Is `application.properties` still used when a profile is active?**
+   Yes. It is always loaded. The profile-specific file overrides only the matching keys.
+5. **Two profiles are active and both define the same key. Which value is used?**
+   The one from the profile listed last.
+6. **What does `@Profile("prod")` do?**
+   The bean is registered only if the profile `prod` is active.
+7. **Does a bean with `@Profile("prod")` always get the values from `application-prod.properties`?**
+   No. There is one shared set of values for the whole application. With `prod,qa`, it gets the QA values for matching keys.
+8. **What happens if no profile is active?**
+   Spring uses the `default` profile: `application-default.properties` is loaded, if it exists, and beans with `@Profile("default")` are created.
+9. **How do you register a bean in every environment except production?**
+   With `@Profile("!prod")`.
+10. **What is the difference between a Maven profile and a Spring profile?**
+    A Maven profile changes the build and is selected with `-P`. A Spring profile changes the running application.
+11. **How do you set a profile in a test?**
+    With `@ActiveProfiles("test")`.
+12. **A bean has `@Profile("dev")`, and the application starts with `qa`. What happens?**
+    The bean isn't created. If another bean needs it, the startup fails with an `UnsatisfiedDependencyException`.
+13. **What is a profile group?**
+    One profile name that activates several others: `spring.profiles.group.production=prod,monitoring`.
+14. **How do you handle production passwords?**
+    Not in the property files. Supply them from outside: environment variables, secrets, or a vault.
