@@ -1,114 +1,57 @@
+# Spring `@Async`
 
+`@Async` runs a method on a **different thread, in the background**. The caller doesn't wait: it goes on immediately, while a thread from a managed thread pool does the work.
 
-`@Async` is a core Spring Framework annotation used to execute methods **asynchronously** in a separate background thread. When an `@Async` method is invoked, the caller thread is not blocked and resumes its execution immediately, while the method logic runs in the background within a managed thread pool.
+**Everyday example:** you order a coffee, get a number, and sit down. You don't stand at the counter until the coffee is ready.
+
+**Contents**
+
+1. [Why use `@Async`?](#1-why-use-async)
+2. [First example](#2-first-example)
+3. [How it works inside](#3-how-it-works-inside)
+4. [How a thread pool grows](#4-how-a-thread-pool-grows)
+5. [The default pool, and why it is a problem](#5-the-default-pool-and-why-it-is-a-problem)
+6. [Which executor is used? The 4 use cases](#6-which-executor-is-used-the-4-use-cases)
+7. [Several pools for different work](#7-several-pools-for-different-work)
+8. [Return types](#8-return-types)
+9. [Exceptions](#9-exceptions)
+10. [Tomcat threads and async threads](#10-tomcat-threads-and-async-threads)
+11. [The self-invocation trap](#11-the-self-invocation-trap)
+12. [More rules and traps](#12-more-rules-and-traps)
+13. [`@Async` compared with other options](#13-async-compared-with-other-options)
+14. [Key points](#14-key-points)
+15. [Interview questions](#15-interview-questions)
 
 ---
 
-## 1. Why Use `@Async`?
+## 1. Why use `@Async`?
 
-In standard synchronous execution, each step of an HTTP request runs sequentially on the web server's request thread. If any step involves a slow or non-critical operation (e.g., sending emails, invoking third-party APIs, generating reports, writing audit logs), the client must wait for the entire chain to complete.
+Normally, all steps of an HTTP request run one after the other on the same thread. If one step is slow (sending an email, calling another API, creating a report, writing an audit log), the client waits for all of it.
 
-![Synchronous vs Asynchronous Execution](svgs/01_sync_vs_async_execution.svg)
+![Sync vs async](svgs/01-sync-vs-async.svg)
+
+| Step | Without `@Async` | With `@Async` |
+|---|---|---|
+| Save the order | 50 ms, request thread | 50 ms, request thread |
+| Send the email | 3000 ms, request thread is blocked | background thread `task-1` |
+| Send the SMS | 1000 ms, request thread is blocked | background thread `task-2` |
+| **The client waits** | **4050 ms** | **about 50 ms** |
 
 ### Benefits
-- **Drastically Reduced Response Time:** Offloads long-running tasks so HTTP responses return in milliseconds.
-- **Enhanced Application Throughput:** Servlet container worker threads are quickly returned to the server pool to handle new incoming HTTP requests.
-- **Resource Optimization:** Time-consuming background operations run on specialized worker pools tailored for IO or CPU workloads.
+
+- **Much shorter response time:** slow work moves to the background, and the response goes out in milliseconds.
+- **More throughput:** the threads of the web server are returned quickly and can serve new requests.
+- **Better use of resources:** background work runs on its own pools, which you can adjust to the kind of work (waiting for the network, or computing).
+
+> **Only move work to the background if the client doesn't need its result.** Saving the order must be finished before you answer "order saved".
 
 ---
 
-## 2. Internal Mechanism: How `@Async` Works
+## 2. First example
 
-Spring implements asynchronous method execution using **Spring AOP (Aspect-Oriented Programming)** backed by **CGLIB dynamic proxies**.
+### Step 1: Switch async on
 
-![Internal Architecture of @Async](svgs/02_async_cglib_proxy_internal_flow.svg)
-
-### What ThreadPool Does `@Async` Use by Default?
-
-A very common interview question and source of confusion is: *"What thread pool does Spring use if we only add `@EnableAsync` without defining any custom executor?"*
-
-> [!NOTE]
-> **The Spring Framework vs Spring Boot Difference:**
-> - In **plain Spring Framework**, the default executor is `SimpleAsyncTaskExecutor` (which does NOT reuse threads and creates a new thread per invocation).
-> - In **Spring Boot (2.1+ / 3.x)**, Spring Boot's auto-configuration (`TaskExecutionAutoConfiguration`) automatically builds and registers a **`ThreadPoolTaskExecutor`** bean (named `applicationTaskExecutor` / `taskExecutor`) as the default!
-
-#### Default Configuration Properties of Spring Boot's Default Executor:
-
-| Property | Default Value in Spring Boot | Meaning & Effect |
-|---|---|---|
-| **Underlying Class** | `ThreadPoolTaskExecutor` (Spring wrapper around Java `ThreadPoolExecutor`) | Manages an actual pool of reusable background worker threads. |
-| **`corePoolSize`** | **`8`** *(or number of available CPU cores)* | The base number of worker threads kept alive in the pool at all times. |
-| **`queueCapacity`** *(Queue Size)* | **`2,147,483,647`** (`Integer.MAX_VALUE`) | **Unbounded queue.** Tasks wait in an infinite `LinkedBlockingQueue` when all 8 core threads are busy. |
-| **`maxPoolSize`** *(Max Threads)* | **`2,147,483,647`** (`Integer.MAX_VALUE`) | The maximum number of threads the pool is allowed to grow to when the queue becomes full. |
-| **`keepAliveSeconds`** *(Keep-Alive Timer)* | **`60 seconds`** | How long non-core threads (threads above 8) are allowed to remain idle before being terminated. |
-| **Thread Name Prefix** | **`task-`** | Worker threads are named sequentially: `task-1`, `task-2`, `task-3`, etc. |
-
-> [!WARNING]
-> **The Queue Size Trap:** Because the default `queueCapacity` is **2.14 Billion**, the queue **practically never fills up**. Under standard Java thread pool rules, threads above `corePoolSize` (8) are **ONLY created once the queue is 100% full**. Therefore, Spring Boot's default pool will **never expand past 8 threads** under normal circumstances—all excess tasks will simply wait indefinitely in the queue!
-
----
-
-### Step-by-Step Internal Flow:
-1. **Bean Initialization:** During startup, if `@EnableAsync` is active, Spring detects beans containing `@Async` methods and generates a CGLIB proxy subclass around the target bean.
-2. **Method Interception:** When an external caller calls `service.sendEmail()`, the call hits the CGLIB proxy rather than the real instance.
-3. **Task Wrapping:** `AsyncExecutionInterceptor` intercepts the invocation and packages the method execution into a `Callable` or `Runnable`.
-4. **Executor Submission:** The interceptor submits the task to a configured `TaskExecutor` (thread pool).
-5. **Immediate Return:** 
-   - If the return type is `void`, control returns to the caller thread immediately (`< 1ms`).
-   - If the return type is `Future` or `CompletableFuture`, an incomplete future handle is returned immediately.
-6. **Background Execution:** An idle worker thread (`task-1`, `MyThread-1`) picks up the task from the executor's queue and executes the actual method body.
-
----
-
-### Why is the Default ThreadPool NOT Recommended for Production?
-
-Although Spring Boot provides an auto-configured `ThreadPoolTaskExecutor` out of the box, relying on it in production environments is considered an anti-pattern. There are **4 critical reasons** why:
-
-```text
-Incoming Tasks ──► [Core Pool: 8 Threads] ──(Busy)──► [Unbounded Queue: 2.14 Billion]
-                                                            │
-                                                     (Never Fills Up!)
-                                                            ▼
-                                        [Max Pool: 2.14B Threads NEVER Triggered!]
-```
-
-#### 1. Severe Underutilization of Available Threads
-Standard Java `ThreadPoolExecutor` follows a strict dispatch order:
-$$\text{Core Threads (8)} \longrightarrow \text{Task Queue} \longrightarrow \text{Max Threads} \longrightarrow \text{Rejection}$$
-- Additional threads beyond `corePoolSize` are **only spawned after the task queue is completely full**.
-- Because Spring Boot sets `queueCapacity = Integer.MAX_VALUE` (~2.14 billion), the queue **never fills up**.
-- As a consequence, the executor **never scales up to `maxPoolSize`**. You effectively have a fixed, bottlenecked 8-thread pool, leaving the remaining server CPU and memory resources completely underutilized!
-
-#### 2. Excessive Latency & Task Stalling
-- Because the queue is practically infinite, new tasks are continuously accepted into the queue rather than rejected or handled by newly spawned burst threads.
-- Under peak traffic or during downstream network slowdowns (e.g., slow SMTP or database), thousands of tasks sit in the queue waiting their turn.
-- A task submitted at 10:00 AM might not actually begin execution until 10:15 AM, resulting in severe latency and degraded user experience.
-
-#### 3. High Memory Consumption & Risk of OutOfMemoryError (Heap Leak)
-- Every task added to the queue is an instantiated Java object (`Runnable` / `Callable` holding method arguments, closures, and object references) stored on the JVM Heap.
-- Under sustained heavy load, storing millions of queued tasks consumes substantial heap memory.
-- Eventually, this causes aggressive Garbage Collection pauses and can crash the entire application with:
-  ```text
-  java.lang.OutOfMemoryError: Java heap space
-  ```
-
-#### 4. Catastrophic Thread Exhaustion (In the Rare Event the Queue Fills)
-- If the application ever did manage to queue 2.14 billion tasks, the executor would finally attempt to create threads up to `maxPoolSize = Integer.MAX_VALUE`.
-- Operating systems enforce hard limits on the number of native OS threads a process can create (typically a few thousand threads).
-- Spawning even a few thousand native threads simultaneously causes immediate CPU thrashing, stack memory exhaustion, and a fatal JVM crash:
-  ```text
-  java.lang.OutOfMemoryError: unable to create new native thread
-  ```
-
-> [!TIP]
-> **Production Recommendation:** Always configure a dedicated custom `ThreadPoolTaskExecutor` with a **bounded queue** (e.g., 50–200 tasks), a balanced `corePoolSize` and `maxPoolSize`, and a backpressure rejection policy such as `ThreadPoolExecutor.CallerRunsPolicy()`.
-
----
-
-## 3. Getting Started: Basic Configuration & Usage
-
-### Step 1: Enable Async Support
-To activate Spring's async proxy machinery, annotate a `@Configuration` class or your main `@SpringBootApplication` class with `@EnableAsync`.
+Put `@EnableAsync` on a `@Configuration` class or on the main class:
 
 ```java
 package com.example.async;
@@ -126,12 +69,9 @@ public class Application {
 }
 ```
 
-> [!IMPORTANT]
-> Without `@EnableAsync`, the `@Async` annotation is completely ignored! Spring will not generate an async proxy, and all methods will execute **synchronously** on the caller thread.
+> ⚠️ Without `@EnableAsync`, the annotation `@Async` is **completely ignored**. There is no error. All methods simply run **synchronously** on the caller's thread.
 
----
-
-### Step 2: Define Asynchronous Service Method
+### Step 2: Write the async method
 
 ```java
 package com.example.async.service;
@@ -160,9 +100,7 @@ public class EmailService {
 }
 ```
 
----
-
-### Step 3: Call Async Method from Controller / Service
+### Step 3: Call it from another class
 
 ```java
 package com.example.async.controller;
@@ -187,17 +125,18 @@ public class UserController {
     @GetMapping("/register")
     public String registerUser() {
         log.info("inside registerUser: {}", Thread.currentThread().getName());
-        
+
         // Trigger async execution in a separate background thread
         emailService.sendWelcomeEmail("john.doe@example.com");
-        
+
         log.info("This line prints immediately without waiting for email to complete");
         return "User registered successfully!";
     }
 }
 ```
 
-### Execution Log Output:
+### Output
+
 ```text
 2026-09-05T22:15:01.102+05:30  INFO 44004 --- [nio-8080-exec-1] c.e.a.c.UserController   : inside registerUser: http-nio-8080-exec-1
 2026-09-05T22:15:01.105+05:30  INFO 44004 --- [nio-8080-exec-1] c.e.a.c.UserController   : This line prints immediately without waiting for email to complete
@@ -205,122 +144,173 @@ public class UserController {
 2026-09-05T22:15:04.108+05:30  INFO 44004 --- [         task-1] c.e.a.s.EmailService      : Email sent successfully to john.doe@example.com
 ```
 
-- `http-nio-8080-exec-1` is the **Tomcat Servlet container thread**. It finishes in `3ms` and returns the HTTP response.
-- `task-1` is the **Spring TaskExecutor background worker thread**. It continues executing the 3-second email task independently.
+- `http-nio-8080-exec-1` is a **Tomcat thread**. It is finished after about `3ms` and returns the HTTP response.
+- `task-1` is a **background thread of Spring's TaskExecutor**. It continues with the 3-second email on its own.
 
 ---
 
-## 4. Return Types in `@Async`
+## 3. How it works inside
 
-`@Async` methods can have one of three return types:
+Spring uses **AOP (Aspect-Oriented Programming)** with a **proxy**. A proxy is an object that Spring puts in front of your bean. It is usually a subclass generated by CGLIB.
 
-| Return Type | Behavior | Blocking / Non-Blocking | Recommended Use Cases |
+![Inside the async proxy](svgs/02-inside-the-async-proxy.svg)
+
+1. **At startup:** with `@EnableAsync`, Spring finds the beans that contain `@Async` methods, and creates a proxy for each of them.
+2. **The call is intercepted:** when another class calls `service.sendEmail()`, the call arrives at the proxy, not at the real object.
+3. **The call becomes a task:** the `AsyncExecutionInterceptor` packs the method call into a `Callable`.
+4. **The task is submitted:** the interceptor gives it to the configured `TaskExecutor` (the thread pool).
+5. **The caller continues immediately:**
+   - Return type `void`: control returns at once (`< 1ms`).
+   - Return type `Future` or `CompletableFuture`: a future without a value is returned at once.
+6. **Execution in the background:** a worker thread (`task-1`, `MyThread-1`) takes the task and runs the real method.
+
+> **Remember:** the proxy does everything. If a call doesn't go through the proxy, the method runs synchronously (see [section 11](#11-the-self-invocation-trap)).
+
+---
+
+## 4. How a thread pool grows
+
+This is the most important part for understanding the rest. A pool has three numbers:
+
+| Setting | Meaning |
+|---|---|
+| `corePoolSize` | the normal number of threads |
+| `queueCapacity` | how many tasks may wait |
+| `maxPoolSize` | the highest number of threads, used only if the queue is full |
+
+### The order for every new task
+
+1. **Core pool:** fewer threads than `corePoolSize`? Create a new thread, and it runs the task immediately. (This happens even if another thread is idle at the moment.)
+2. **Queue:** the core is full? Put the task into the queue.
+3. **Extra threads:** the queue is 100% full, and there are fewer threads than `maxPoolSize`? Create an extra thread.
+4. **Rejection:** `maxPoolSize` is reached AND the queue is full? The `RejectedExecutionHandler` decides.
+
+> ⚠️ **Most people expect it differently:** the pool does **not** grow to `maxPoolSize` first. The queue comes **before** the extra threads.
+
+### Example: `corePoolSize = 2`, `queueCapacity = 3`, `maxPoolSize = 4`
+
+8 requests arrive quickly, and each task sleeps for 50 seconds (`Thread.sleep(50000)`). The pool is the one from [use case 2](#use-case-2-your-own-threadpooltaskexecutor-bean).
+
+![Core, queue, max, reject](svgs/04-core-queue-max-reject.svg)
+
+| Request | Threads in the pool | Queue (`capacity = 3`) | What happens | Console |
+|---|---|---|---|---|
+| **1** | 1 (`MyThread-1` created) | empty | Core thread 1 is created and runs request 1 | `inside asyncMethodTest: MyThread-1` |
+| **2** | 2 (`MyThread-1`, `MyThread-2`) | empty | Core thread 2 is created and runs request 2 | `inside asyncMethodTest: MyThread-2` |
+| **3** | 2 (both sleeping) | Req 3 | Core is full, so the task waits | *(no log yet, waiting)* |
+| **4** | 2 (both sleeping) | Req 3, Req 4 | Core is full, so the task waits | *(no log yet, waiting)* |
+| **5** | 2 (both sleeping) | Req 3, Req 4, Req 5 | **The queue is now 100% full** | *(no log yet, waiting)* |
+| **6** | 3 (`MyThread-3` created) | Req 3, Req 4, Req 5 | Queue full, but 2 < 4: **`MyThread-3` is created and runs request 6 immediately** | `inside asyncMethodTest: MyThread-3` |
+| **7** | 4 (`MyThread-4` created) | Req 3, Req 4, Req 5 | Queue full, but 3 < 4: **`MyThread-4` is created and runs request 7 immediately** | `inside asyncMethodTest: MyThread-4` |
+| **8** | 4 (all sleeping) | Req 3, Req 4, Req 5 (full) | **Maximum reached AND queue full.** No place left | `java.util.concurrent.RejectedExecutionException` |
+
+(With `ThreadPoolTaskExecutor` you see the subclass `org.springframework.core.task.TaskRejectedException`.)
+
+### Why do `MyThread-3` and `MyThread-4` run requests 6 and 7, and not 3, 4, 5?
+
+1. When a task arrives and the queue is full, Java calls `addWorker(task, false)` to create a new thread.
+2. The task that **caused** the new thread (request 6) becomes its **first task** (`firstTask`).
+3. So `MyThread-3` starts with request 6 immediately, and `MyThread-4` with request 7.
+4. These two threads are therefore **not free**. They are busy with the 50-second sleep of requests 6 and 7.
+5. Only when one of the 4 threads has finished does it call `workQueue.take()`, and gets one of the waiting requests 3, 4 and 5.
+6. All 4 threads are busy and all 3 places are taken, so **request 8 has nowhere to go and is rejected**.
+
+### What happens to a rejected task?
+
+![Rejection policies](svgs/05-rejection-policies.svg)
+
+- `AbortPolicy` (default): throws a `RejectedExecutionException`.
+- `CallerRunsPolicy` (recommended): the task runs on the **caller's thread** (e.g. the Tomcat thread). A busy caller sends fewer new tasks, so the traffic slows down by itself. This is called **backpressure**.
+- `DiscardPolicy`: throws the new task away, without any error.
+- `DiscardOldestPolicy`: throws away the oldest waiting task, and tries to submit the new one again.
+
+> With `CallerRunsPolicy`, some HTTP requests become slow when the pool is full, because Tomcat threads do the work themselves. That is intended: slow is better than lost.
+
+---
+
+## 5. The default pool, and why it is a problem
+
+### Which pool is used if you only add `@EnableAsync`?
+
+This is a very common interview question.
+
+- **Plain Spring Framework (without Boot):** `SimpleAsyncTaskExecutor`. It does NOT reuse threads: every call creates a new thread.
+- **Spring Boot (2.1+ / 3.x):** the auto-configuration (`TaskExecutionAutoConfiguration`) creates a **`ThreadPoolTaskExecutor`** bean with the name `applicationTaskExecutor`. (Up to version 3.4 it also had the second name `taskExecutor`.)
+
+### The default values in Spring Boot
+
+| Property | Default | Meaning |
+|---|---|---|
+| Class | `ThreadPoolTaskExecutor` (Spring's wrapper around Java's `ThreadPoolExecutor`) | a real pool with reusable threads |
+| `corePoolSize` | **`8`** | the normal number of threads |
+| `queueCapacity` | **`2,147,483,647`** (`Integer.MAX_VALUE`) | practically endless (`LinkedBlockingQueue`) |
+| `maxPoolSize` | **`2,147,483,647`** (`Integer.MAX_VALUE`) | would be used only if the queue was full |
+| `keepAliveSeconds` | **`60`** | an idle thread is stopped after this time |
+| Thread names | **`task-`** | `task-1`, `task-2`, ..., `task-8` |
+
+> **Two corrections to a common belief (and to the old version of this note):**
+> - The 8 is a **fixed number**. It has nothing to do with the number of CPU cores.
+> - Spring Boot also stops idle **core** threads after 60 seconds (`allow-core-thread-timeout=true`). They are created again when needed.
+
+### The queue trap
+
+![The default pool never grows](svgs/03-default-pool-never-grows.svg)
+
+Extra threads are created **only when the queue is full**. The default queue has room for 2.14 billion tasks, so it **never** fills up. The pool stays at 8 threads forever, and everything else waits.
+
+### 4 reasons not to use the default in production
+
+**1. Too few threads are used.** The strict order is: 8 core threads, then the queue, then extra threads, then rejection. The queue never fills up, so `maxPoolSize` is never used. You have a fixed pool of 8 threads, even if the server has plenty of free CPU and memory.
+
+**2. Long waiting times.** The endless queue accepts everything. With high traffic, or if the mail server or database gets slow, thousands of tasks are waiting. A task from 10:00 may start only at 10:15.
+
+**3. Memory problems.** Each waiting task is a Java object (`Runnable` / `Callable`) with its method arguments, on the heap. Millions of them cause long garbage collection pauses, and finally:
+
+```text
+java.lang.OutOfMemoryError: Java heap space
+```
+
+**4. Too many threads, in the very unlikely case that the queue does fill up.** The pool would then create threads up to `Integer.MAX_VALUE`. The operating system allows only a limited number (typically a few thousand). The CPU is busy only with switching between threads, and the application crashes:
+
+```text
+java.lang.OutOfMemoryError: unable to create new native thread
+```
+
+> ✅ **For production:** use a pool with a **limited queue** (e.g. 50 to 200 tasks), reasonable values for `corePoolSize` (e.g. 2 to 10) and `maxPoolSize` (e.g. 10 to 50), and a policy such as `ThreadPoolExecutor.CallerRunsPolicy()`. This gives you predictable memory, extra threads at peak times, and backpressure.
+
+### The easiest improvement: only properties
+
+You don't need a Java class to change the default pool:
+
+```properties
+spring.task.execution.pool.core-size=5
+spring.task.execution.pool.max-size=20
+spring.task.execution.pool.queue-capacity=100
+spring.task.execution.thread-name-prefix=AsyncWorker-
+
+# at shutdown: wait until running tasks are finished
+spring.task.execution.shutdown.await-termination=true
+spring.task.execution.shutdown.await-termination-period=30s
+```
+
+> **Virtual threads (Java 21+, Spring Boot 3.2+):** with `spring.threads.virtual.enabled=true`, Boot uses a `SimpleAsyncTaskExecutor` with virtual threads. A new virtual thread per task is cheap, so here it isn't a problem. The pool settings above have no effect then.
+
+---
+
+## 6. Which executor is used? The 4 use cases
+
+![Four executor use cases](svgs/06-four-executor-use-cases.svg)
+
+| Use case | Executor used by a plain `@Async` | Thread names | Good? |
 |---|---|---|---|
-| `void` | Fire-and-forget. Caller receives no return value. | Non-blocking | Notifications, emails, audit logs, metrics publishing. |
-| `Future<T>` | Legacy Java abstraction. Requires blocking `.get()`. | Blocking when calling `.get()` | Legacy codebases where caller eventually needs the result. |
-| `CompletableFuture<T>` | Modern Java 8+ API. Supports non-blocking chaining, callbacks, and composition. | Non-blocking (using callbacks) | Modern distributed architectures, microservice aggregations, parallel API calls. |
+| 1. No executor bean | Boot's default pool | `task-1` ... `task-8` | only for learning |
+| 2. `ThreadPoolTaskExecutor` bean | your pool | `MyThread-1`, `MyThread-2` | ✅ |
+| 3. Java `ThreadPoolExecutor` bean | `SimpleAsyncTaskExecutor`, your pool is ignored | `SimpleAsyncTaskExecutor-1, 2, ..., 9...` | ❌ dangerous |
+| 4. `AsyncConfigurer` | exactly the one you return | `AsyncWorker-1` ... | ✅ clearest solution |
 
----
+### Use case 1: No configuration
 
-### Option 1: Fire-and-Forget (`void`)
-```java
-@Async
-public void sendPushNotification(String userId, String message) {
-    // Fire and forget: caller doesn't wait and doesn't receive a result
-    notificationGateway.send(userId, message);
-}
-```
-
----
-
-### Option 2: Legacy `Future<T>`
-```java
-@Async
-public Future<String> processLegacyReport(Long reportId) {
-    try {
-        Thread.sleep(2000);
-        return new AsyncResult<>("Report Data for " + reportId); // Spring helper wrapper
-    } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        return new AsyncResult<>(null);
-    }
-}
-
-// Caller invocation (blocking):
-Future<String> future = reportService.processLegacyReport(101L);
-// Doing other work...
-String result = future.get(); // Blocks until thread completes!
-```
-
----
-
-### Option 3: Modern `CompletableFuture<T>` (Recommended)
-
-```java
-@Async
-public CompletableFuture<String> fetchUserDataAsync(String userId) {
-    try {
-        Thread.sleep(1500);
-        String data = externalClient.getUserDetails(userId);
-        return CompletableFuture.completedFuture(data);
-    } catch (Exception ex) {
-        return CompletableFuture.failedFuture(ex);
-    }
-}
-```
-
-#### Non-blocking Consumer with Callbacks:
-```java
-@GetMapping("/user/{id}")
-public void handleUser(@PathVariable String id) {
-    userService.fetchUserDataAsync(id)
-        .thenAccept(data -> log.info("Received user data: {}", data))
-        .exceptionally(ex -> {
-            log.error("Failed to fetch user data: {}", ex.getMessage());
-            return null;
-        });
-}
-```
-
----
-
-### Combining Multiple Async Calls in Parallel
-
-You can execute multiple independent tasks simultaneously and wait for all of them using `CompletableFuture.allOf()`:
-
-```java
-@Service
-public class OrderNotificationService {
-
-    @Autowired private EmailService emailService;
-    @Autowired private SmsService smsService;
-    @Autowired private PushNotificationService pushService;
-
-    public void notifyCustomer(Order order) {
-        CompletableFuture<Void> emailFuture = emailService.sendOrderEmailAsync(order);
-        CompletableFuture<Void> smsFuture = smsService.sendOrderSmsAsync(order);
-        CompletableFuture<Void> pushFuture = pushService.sendOrderPushAsync(order);
-
-        // Wait for all 3 async operations to finish in parallel
-        CompletableFuture.allOf(emailFuture, smsFuture, pushFuture).join();
-        log.info("All notifications dispatched successfully!");
-    }
-}
-```
-
----
-
-## 5. Thread Pool Configuration & The 4 Use Cases
-
-Understanding which `Executor` runs your `@Async` methods is essential to avoiding system instability in production.
-
-![The 4 Executor Configuration Use Cases](svgs/04_executor_configuration_hierarchy.svg)
-
----
-
-### Use Case 1: Zero-Config (Spring Boot Default)
-
-If you only specify `@EnableAsync` without declaring any custom `Executor` or `ThreadPoolTaskExecutor` bean:
+You only write `@EnableAsync`, and don't declare any executor bean:
 
 ```java
 @Configuration
@@ -333,29 +323,11 @@ public class AppConfig {
 public class SpringbootApplication { ... }
 ```
 
-#### Default Configuration Values Created by Spring:
-```text
-defaultExecutor = {ThreadPoolTaskExecutor}
-  ├── corePoolSize   = 8 (matches system CPU core count)
-  ├── maxPoolSize    = 2,147,483,647 (Integer.MAX_VALUE)
-  ├── queueCapacity  = 2,147,483,647 (Integer.MAX_VALUE)
-  └── keepAliveSecs  = 60
-```
+Spring Boot creates the default pool from [section 5](#5-the-default-pool-and-why-it-is-a-problem): core 8, max 2,147,483,647, queue 2,147,483,647, keep-alive 60 seconds. In the log you see `task-1` to `task-8`, and never `task-9` at the same time.
 
-#### Thread Names in Log:
-`task-1`, `task-2`, `task-3`, ..., `task-8`
+### Use case 2: Your own `ThreadPoolTaskExecutor` bean
 
-#### Why the Default Executor is Dangerous in Production:
-1. **Thread Underutilization:** Standard Java thread pool logic states: *new threads above `corePoolSize` are ONLY spawned once the queue is completely full*. Because the default queue capacity is `Integer.MAX_VALUE` (2.14 billion tasks), the queue **never fills up**. The pool remains stuck at 8 threads forever!
-2. **High Latency:** Under heavy load, thousands of incoming tasks sit endlessly in the unbounded queue waiting for the 8 core threads.
-3. **Memory Exhaustion (OOM):** Queuing millions of `Runnable` objects consumes JVM heap memory, causing `OutOfMemoryError`.
-4. **Catastrophic Failure:** In the extreme event that 2.14 billion tasks are queued, Spring will attempt to spawn threads up to `Integer.MAX_VALUE`, crashing the operating system.
-
----
-
-### Use Case 2: Custom `ThreadPoolTaskExecutor` Bean (Spring Wrapper)
-
-Define a custom bean of type `org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor`:
+`org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor` is Spring's own class:
 
 ```java
 package com.example.async.config;
@@ -382,8 +354,7 @@ public class AppConfig {
 }
 ```
 
-#### Method Usage:
-Can be called with either `@Async` or `@Async("myThreadPoolExecutor")`.
+Both `@Async` and `@Async("myThreadPoolExecutor")` work:
 
 ```java
 @Component
@@ -396,38 +367,11 @@ public class UserService {
 }
 ```
 
-#### Stress Testing Use Case 2 with `Thread.sleep(50000)`:
+The step-by-step test with 8 requests is in [section 4](#example-corepoolsize--2-queuecapacity--3-maxpoolsize--4).
 
-Here is the exact request-by-request lifecycle when simulating a burst of requests with a 50-second sleep (`corePoolSize = 2`, `queueCapacity = 3`, `maxPoolSize = 4`):
+### Use case 3: A plain Java `ThreadPoolExecutor` bean (the trap)
 
-| Request # | Active Threads (Pool) | Queue State (`capacity = 3`) | Action Taken | Console Log Printed |
-|---|---|---|---|---|
-| **Request 1** | 1 (`MyThread-1` created) | `[Empty]` | Core thread 1 created and runs Request 1 (sleeps 50s) | `inside asyncMethodTest: MyThread-1` |
-| **Request 2** | 2 (`MyThread-1`, `MyThread-2`) | `[Empty]` | Core thread 2 created and runs Request 2 (sleeps 50s) | `inside asyncMethodTest: MyThread-2` |
-| **Request 3** | 2 (Both busy sleeping) | `[Req 3]` | Core pool is full; task placed in queue | *(No log yet — waiting in queue)* |
-| **Request 4** | 2 (Both busy sleeping) | `[Req 3, Req 4]` | Core pool is full; task placed in queue | *(No log yet — waiting in queue)* |
-| **Request 5** | 2 (Both busy sleeping) | `[Req 3, Req 4, Req 5]` | **Queue is now 100% FULL!** | *(No log yet — waiting in queue)* |
-| **Request 6** | 3 (`MyThread-3` created) | `[Req 3, Req 4, Req 5]` | Queue is full, but active (2) < max (4). New thread **`MyThread-3` is created and immediately executes Request 6** (sleeps 50s)! | `inside asyncMethodTest: MyThread-3` |
-| **Request 7** | 4 (`MyThread-4` created) | `[Req 3, Req 4, Req 5]` | Queue is full, but active (3) < max (4). New thread **`MyThread-4` is created and immediately executes Request 7** (sleeps 50s)! | `inside asyncMethodTest: MyThread-4` |
-| **Request 8** | 4 (All 4 busy sleeping!) | `[Req 3, Req 4, Req 5]` (Full!) | **Max threads reached (4) AND queue is full (3)!** Cannot queue or spawn threads. | `java.util.concurrent.RejectedExecutionException` |
-
-> [!NOTE]
-> **Why do `MyThread-3` and `MyThread-4` execute Requests 6 & 7 instead of Requests 3, 4, 5?**
-> In standard Java `ThreadPoolExecutor` architecture:
-> 1. When a task arrives and the queue is full, Java invokes `addWorker(task, false)` to spawn a new thread.
-> 2. The task that *triggered* the expansion (Request 6) is passed as the **first task (`firstTask`)** of the newly created thread (`MyThread-3`).
-> 3. Therefore, `MyThread-3` **immediately starts executing Request 6**, and `MyThread-4` **immediately starts executing Request 7**!
-> 4. As a result, `MyThread-3` and `MyThread-4` are **NOT free**—they are actively executing the 50-second sleep of Requests 6 and 7!
-> 5. Only after `MyThread-1`, `2`, `3`, or `4` finish their 50-second sleep will they call `workQueue.take()` to pick up the queued Requests 3, 4, and 5.
-> 6. Because all 4 threads are occupied and all 3 queue slots are full, **Request 8 has nowhere to go and is rejected**!
-
----
-
-### Use Case 3: Plain Java `ThreadPoolExecutor` Bean (The Severe Pitfall)
-
-Here we are using Java threadpool
-
-If you declare a standard Java `java.util.concurrent.ThreadPoolExecutor` directly:
+Here we use the thread pool of Java itself, `java.util.concurrent.ThreadPoolExecutor`:
 
 ```java
 package com.example.async.config;
@@ -450,7 +394,7 @@ public class AppConfig {
         int minPoolSize = 2;
         int maxPoolSize = 4;
         int queueSize = 3;
-        
+
         return new ThreadPoolExecutor(
             minPoolSize,
             maxPoolSize,
@@ -475,7 +419,8 @@ class CustomThreadFactory implements ThreadFactory {
 }
 ```
 
-And in your service:
+And in the service:
+
 ```java
 @Component
 public class UserService {
@@ -486,11 +431,23 @@ public class UserService {
 }
 ```
 
-#### What Happens Internally (Why Spring Boot Ignored Our ThreadPool):
+#### Output
 
-You might ask: *"We clearly instantiated a custom `ThreadPoolExecutor` bean in `AppConfig`! Why did Spring Boot completely ignore it and use `SimpleAsyncTaskExecutor` instead?"*
+```text
+inside asyncMethodTest: SimpleAsyncTaskExecutor-1
+inside asyncMethodTest: SimpleAsyncTaskExecutor-2
+inside asyncMethodTest: SimpleAsyncTaskExecutor-3
+...
+inside asyncMethodTest: SimpleAsyncTaskExecutor-9
+```
 
-The answer lies in the **exact lookup algorithm** inside Spring's `AsyncExecutionInterceptor.java`:
+The names show it: **our pool is not used.** Why?
+
+#### Why Spring ignores our pool
+
+![Why the Java pool is ignored](svgs/07-why-the-java-pool-is-ignored.svg)
+
+The answer is the search inside Spring (`AsyncExecutionInterceptor.java`, simplified):
 
 ```java
 // Spring Framework Internal Lookup Logic:
@@ -515,61 +472,37 @@ protected Executor getDefaultExecutor(@Nullable BeanFactory beanFactory) {
 }
 ```
 
-#### The Two Reasons Why Our Bean Was Not Picked Up:
+1. **The type doesn't match (step 1 fails).** Spring searches for a bean of type `org.springframework.core.task.TaskExecutor`, which is a Spring interface.
+   - In use case 2, `ThreadPoolTaskExecutor` implements `TaskExecutor`, so it was found.
+   - Java's `ThreadPoolExecutor` implements only Java's `Executor` and `ExecutorService`. So Spring gets a `NoSuchBeanDefinitionException`.
+2. **The name doesn't match (step 2 fails).** Next, Spring searches for a bean with exactly the name **`"taskExecutor"`**. Our bean has a different name:
 
-1. **The Type Mismatch (Step 1 Failed):**
-   - Spring searches for a bean of type `org.springframework.core.task.TaskExecutor` (a Spring-specific interface).
-   - In **Use Case 2**, `ThreadPoolTaskExecutor` implements Spring's `TaskExecutor`, so Step 1 succeeded automatically.
-   - But in **Use Case 3**, plain Java `java.util.concurrent.ThreadPoolExecutor` only implements Java's standard `java.util.concurrent.Executor` and `ExecutorService`—it does **NOT** implement Spring's `TaskExecutor`! Therefore, Step 1 failed with `NoSuchBeanDefinitionException`.
-
-2. **The Name Mismatch (Step 2 Failed):**
-   - When Step 1 fails, Spring falls back to looking for a bean with the exact name **`"taskExecutor"`**.
-   - However, we annotated our bean as:
-     ```java
-     @Bean(name = "myThreadPoolExecutor") // ❌ Name does not match "taskExecutor"!
-     public Executor taskPoolExecutor() { ... }
-     ```
-   - Since the bean name is `"myThreadPoolExecutor"` and not `"taskExecutor"`, Step 2 also failed!
-
-3. **The Result (Step 3 Triggered):**
-   - Spring concludes that **no default async executor exists in the application**.
-   - It silently ignores our `myThreadPoolExecutor` bean (leaving it completely idle in the Spring container).
-   - It falls back to instantiating `new SimpleAsyncTaskExecutor()` for every un-qualified `@Async` call!
-
-#### Execution Log Output:
-```text
-inside asyncMethodTest: SimpleAsyncTaskExecutor-1
-inside asyncMethodTest: SimpleAsyncTaskExecutor-2
-inside asyncMethodTest: SimpleAsyncTaskExecutor-3
-...
-inside asyncMethodTest: SimpleAsyncTaskExecutor-9
+```java
+@Bean(name = "myThreadPoolExecutor") // ❌ Name does not match "taskExecutor"!
+public Executor taskPoolExecutor() { ... }
 ```
 
-> [!CAUTION]
-> **Why `SimpleAsyncTaskExecutor` is Extremely Dangerous:**
-> `SimpleAsyncTaskExecutor` does **NOT** reuse threads! It does not maintain a pool. Every single `@Async` invocation creates a brand new native OS thread from scratch and terminates it after execution. Under moderate or heavy traffic, this causes:
-> 1. **OS Thread Exhaustion:** Crashes with `java.lang.OutOfMemoryError: unable to create new native thread`.
-> 2. **Severe CPU Thrashing:** Continuous thread creation and destruction burns CPU cycles.
-> 3. **Degraded Performance:** Thread IDs keep climbing infinitely (`SimpleAsyncTaskExecutor-1000...`).
+3. **The result (step 3).** Spring finds no default executor. It leaves our `myThreadPoolExecutor` unused, and uses a `new SimpleAsyncTaskExecutor()` for every `@Async` without a name.
 
----
+> **And why isn't at least Boot's default pool used?** Boot creates its pool only if there is **no** bean of type `Executor`. Our Java pool is an `Executor`, so Boot steps back. We lose both pools.
 
-#### How to Make Spring Boot Utilize Our Custom ThreadPool:
+> ⚠️ **Why is `SimpleAsyncTaskExecutor` dangerous?** It is not a pool. Every call creates a new operating system thread and throws it away afterwards. With a lot of traffic:
+> 1. **No more threads:** the application crashes with `java.lang.OutOfMemoryError: unable to create new native thread`.
+> 2. **Wasted CPU:** creating and destroying threads all the time costs CPU.
+> 3. **It gets slower and slower**, and the thread numbers keep climbing (`SimpleAsyncTaskExecutor-1000...`).
 
-If you want to use a plain Java `ThreadPoolExecutor`, you have **4 ways** to make Spring Boot utilize it:
+#### 4 ways to make Spring use your pool
 
-| Solution | Code | How it Works |
+| Solution | Code | Why it works |
 |---|---|---|
-| **Option 1: Add Qualifier on `@Async`** | `@Async("myThreadPoolExecutor")` | Bypasses default lookup and forces Spring to find your bean by its custom name. |
-| **Option 2: Rename Bean to `"taskExecutor"`** | `@Bean(name = "taskExecutor")` | Satisfies Step 2 of Spring's fallback lookup algorithm. |
-| **Option 3: Wrap in `TaskExecutorAdapter`** | `new TaskExecutorAdapter(poolExecutor)` | Adapts the Java `ThreadPoolExecutor` to Spring's `TaskExecutor` interface, satisfying Step 1. |
-| **Option 4: Implement `AsyncConfigurer` (Recommended)** | Override `getAsyncExecutor()` | Directly declares the application-wide default executor with zero ambiguity (See Use Case 4 below). |
+| **1. Name it in `@Async`** | `@Async("myThreadPoolExecutor")` | No search: Spring takes the bean with this name. |
+| **2. Name the bean `"taskExecutor"`** | `@Bean(name = "taskExecutor")` | Step 2 of the search finds it. |
+| **3. Wrap it in a `TaskExecutorAdapter`** | `new TaskExecutorAdapter(poolExecutor)` | The adapter makes a Spring `TaskExecutor` out of the Java pool, so step 1 finds it. |
+| **4. Implement `AsyncConfigurer` (recommended)** | override `getAsyncExecutor()` | You say directly which executor is the default (use case 4). |
 
----
+### Use case 4: `AsyncConfigurer` (the standard for production)
 
-### Use Case 4: Production Standard – Implementing `AsyncConfigurer`
-
-To eliminate all ambiguity and ensure your custom executor is always the application-wide default without needing qualifiers, implement `AsyncConfigurer`:
+With `AsyncConfigurer` there is no search and no doubt: every plain `@Async` in the application uses the executor that you return. You can also register an exception handler here.
 
 ```java
 package com.example.async.config;
@@ -600,7 +533,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(100);
         executor.setKeepAliveSeconds(60);
         executor.setThreadNamePrefix("AsyncWorker-");
-        
+
         // CallerRunsPolicy provides backpressure when queue and max pool are saturated
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
@@ -622,39 +555,33 @@ public class AsyncConfig implements AsyncConfigurer {
 }
 ```
 
-Now, any standard `@Async` annotation across the entire application will reliably utilize `AsyncWorker-*` threads with backpressure protection and centralized exception handling!
+Now every plain `@Async` uses the `AsyncWorker-*` threads, with backpressure and with one central place for exceptions.
 
-> [!NOTE]
-> **Why put `@EnableAsync` on the `@Configuration` class (`AsyncConfig`) instead of the main class?**
-> 1. **Modular Configuration (Separation of Concerns):** It encapsulates all async-related behavior (activation, thread pool sizing, exception handlers) inside a single, dedicated configuration file rather than cluttering your main `@SpringBootApplication` class.
-> 2. **Enables Integration & Slice Testing:** If you write an integration test and only want to test asynchronous features, you can import `@Import(AsyncConfig.class)`. Because `@EnableAsync` is right on `AsyncConfig`, the test automatically activates async processing without needing to spin up the entire application.
-> 3. **Conditional Enabling / Disabling:** You can easily combine it with conditions like `@ConditionalOnProperty(name = "app.async.enabled", havingValue = "true", matchIfMissing = true)` to toggle all async processing on or off via configuration without touching your main application entrypoint.
-> 
-> *(Note: Placing `@EnableAsync` on `@SpringBootApplication` also works, but putting it on `AsyncConfig` is considered enterprise best practice).*
+> **Improvement:** in this example the executor isn't a Spring bean, so Spring doesn't shut it down at the end. Add `@Bean` to `getAsyncExecutor()` and these two lines, so that running tasks can finish:
+>
+> ```java
+> executor.setWaitForTasksToCompleteOnShutdown(true);
+> executor.setAwaitTerminationSeconds(30);
+> ```
 
----
+#### Why put `@EnableAsync` on `AsyncConfig` and not on the main class?
 
-## 6. Thread Pool Task Dispatch & Saturation Policies
+1. **Everything in one place:** switching async on, the pool size and the exception handler are in one file, and the main class stays clean.
+2. **Easier tests:** a test that needs only the async part can use `@Import(AsyncConfig.class)`. `@EnableAsync` comes with it, and you don't have to start the whole application.
+3. **You can switch it off:** for example with `@ConditionalOnProperty(name = "app.async.enabled", havingValue = "true", matchIfMissing = true)`, without touching the main class.
 
-![ThreadPool Task Dispatch and Saturation](svgs/03_threadpool_queuing_and_saturation.svg)
-
-### Chronological Task Dispatch Sequence:
-1. **Core Pool Check:** If active threads < `corePoolSize`, spawn a new core thread to execute the task immediately.
-2. **Queue Buffering:** If active threads == `corePoolSize`, place task into the waiting queue (`queueCapacity`).
-3. **Max Pool Expansion:** If the queue is 100% full and active threads < `maxPoolSize`, spawn additional worker threads up to `maxPoolSize`.
-4. **Saturation Rejection:** If active threads == `maxPoolSize` AND the queue is 100% full, the `RejectedExecutionHandler` is triggered.
-
-### Rejection Policies Overview:
-- `AbortPolicy` (Default): Throws `RejectedExecutionException`.
-- `CallerRunsPolicy` (Recommended): Executes the task on the **caller thread** (e.g. Tomcat thread). This naturally throttles incoming throughput (backpressure).
-- `DiscardPolicy`: Silently drops the rejected task without error.
-- `DiscardOldestPolicy`: Discards the oldest unhandled task in the queue and retries submission.
+`@EnableAsync` on the `@SpringBootApplication` class works as well. A separate class is just the cleaner way.
 
 ---
 
-### Segregating Workloads: Multiple Executors
+## 7. Several pools for different work
 
-For optimal stability, separate high-volume IO-bound tasks from computation-heavy CPU-bound tasks:
+Different kinds of work should not block each other:
+
+![Separate pools](svgs/14-separate-pools.svg)
+
+- **IO-bound** (emails, API calls): the thread mostly **waits**. Many threads are fine.
+- **CPU-bound** (reports, image processing): the thread **computes**. More threads than CPU cores bring no advantage.
 
 ```java
 @Configuration
@@ -686,7 +613,8 @@ public class MultiExecutorConfig {
 }
 ```
 
-#### Usage with Qualifiers:
+Choose the pool by its name:
+
 ```java
 @Async("notificationExecutor")
 public void sendBulkEmails(List<String> emails) { ... }
@@ -695,28 +623,157 @@ public void sendBulkEmails(List<String> emails) { ... }
 public CompletableFuture<Report> generatePdfReport(Long reportId) { ... }
 ```
 
+> ⚠️ **With several executors, always write the name.** If you have two executor beans and write only `@Async`, Spring can't decide. If none of them is called `taskExecutor` or has `@Primary`, Spring uses the dangerous `SimpleAsyncTaskExecutor` again, with only an INFO message in the log. Or define a default with `AsyncConfigurer`.
+
 ---
 
-## 7. Controller Threads vs Async Service Threads
+## 8. Return types
 
-In a web application, two distinct thread pools handle user traffic and background workloads:
+![Return types](svgs/11-return-types.svg)
 
-![Controller Threads vs Async Threads](svgs/05_controller_vs_async_thread_pools.svg)
+| Return type | Behaviour | Does the caller block? | Use it for |
+|---|---|---|---|
+| `void` | Fire and forget. The caller gets nothing back. | no | notifications, emails, audit logs, metrics |
+| `Future<T>` | Old Java class. The value comes with `.get()`. | yes, when calling `.get()` | old code where the caller needs the result later |
+| `CompletableFuture<T>` | Modern (Java 8+). Callbacks, chains and combinations. | no, with callbacks | parallel API calls, collecting data from several services |
 
-| Metric | Controller Threads (`http-nio-8080-exec-*`) | Async Service Threads (`task-*` / `MyThread-*`) |
+> Other return types are not allowed. With `String`, for example, Spring 6 throws an `IllegalArgumentException` ("Invalid return type for async method"). Older versions simply returned `null`.
+
+### Option 1: `void`
+
+```java
+@Async
+public void sendPushNotification(String userId, String message) {
+    // Fire and forget: caller doesn't wait and doesn't receive a result
+    notificationGateway.send(userId, message);
+}
+```
+
+### Option 2: `Future<T>` (old)
+
+```java
+@Async
+public Future<String> processLegacyReport(Long reportId) {
+    try {
+        Thread.sleep(2000);
+        return new AsyncResult<>("Report Data for " + reportId); // Spring helper wrapper
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return new AsyncResult<>(null);
+    }
+}
+
+// Caller invocation (blocking):
+Future<String> future = reportService.processLegacyReport(101L);
+// Doing other work...
+String result = future.get(); // Blocks until thread completes!
+```
+
+> `AsyncResult` is deprecated since Spring 6. In new code use `CompletableFuture.completedFuture(...)`.
+
+### Option 3: `CompletableFuture<T>` (recommended)
+
+```java
+@Async
+public CompletableFuture<String> fetchUserDataAsync(String userId) {
+    try {
+        Thread.sleep(1500);
+        String data = externalClient.getUserDetails(userId);
+        return CompletableFuture.completedFuture(data);
+    } catch (Exception ex) {
+        return CompletableFuture.failedFuture(ex);
+    }
+}
+```
+
+Use the result without blocking:
+
+```java
+@GetMapping("/user/{id}")
+public void handleUser(@PathVariable String id) {
+    userService.fetchUserDataAsync(id)
+        .thenAccept(data -> log.info("Received user data: {}", data))
+        .exceptionally(ex -> {
+            log.error("Failed to fetch user data: {}", ex.getMessage());
+            return null;
+        });
+}
+```
+
+> ⚠️ **This controller only writes to the log.** It returns `void`, so the client gets an empty response before the data has arrived. If the client needs the data, return the future. Spring MVC then sends the response when the value is there, and the Tomcat thread is free in the meantime:
+>
+> ```java
+> @GetMapping("/user/{id}")
+> public CompletableFuture<String> getUser(@PathVariable String id) {
+>     return userService.fetchUserDataAsync(id);
+> }
+> ```
+
+### Several calls in parallel
+
+![Parallel calls with allOf](svgs/12-parallel-calls-with-allof.svg)
+
+`CompletableFuture.allOf()` waits for several independent tasks:
+
+```java
+@Service
+public class OrderNotificationService {
+
+    @Autowired private EmailService emailService;
+    @Autowired private SmsService smsService;
+    @Autowired private PushNotificationService pushService;
+
+    public void notifyCustomer(Order order) {
+        CompletableFuture<Void> emailFuture = emailService.sendOrderEmailAsync(order);
+        CompletableFuture<Void> smsFuture = smsService.sendOrderSmsAsync(order);
+        CompletableFuture<Void> pushFuture = pushService.sendOrderPushAsync(order);
+
+        // Wait for all 3 async operations to finish in parallel
+        CompletableFuture.allOf(emailFuture, smsFuture, pushFuture).join();
+        log.info("All notifications dispatched successfully!");
+    }
+}
+```
+
+- In parallel, only the **slowest** call counts, not the sum of all calls.
+- `join()` blocks the calling thread until all of them are done. If one failed, it throws a `CompletionException`.
+
+---
+
+## 9. Exceptions
+
+![Exceptions in async methods](svgs/13-exceptions-in-async-methods.svg)
+
+A `try/catch` around the call doesn't help: the exception happens later, on a different thread.
+
+| Return type | Where does the exception go? | What should you do? |
 |---|---|---|
-| **Managed By** | Embedded Servlet Container (Tomcat / Jetty) | Spring `TaskExecutor` / `ThreadPoolExecutor` |
-| **Purpose** | Handles incoming HTTP requests, filters, routing | Asynchronous business logic & heavy processing |
-| **Default Pool Size** | `min-spare = 10`, `max = 200` | `core = 8`, `max = 2.14B` (Default) |
-| **Config Location** | `application.properties` (`server.tomcat.*`) | `@Configuration` (`ThreadPoolTaskExecutor`) |
+| `void` | to the `AsyncUncaughtExceptionHandler` | write your own handler (see [use case 4](#use-case-4-asyncconfigurer-the-standard-for-production)) |
+| `CompletableFuture` / `Future` | it is stored inside the future | `exceptionally()`, `handle()`, or `get()` / `join()` |
+
+> **Correction:** it is often said that exceptions in `void` methods are "swallowed silently". Spring's default handler does write an ERROR to the log, but nothing else: the caller never hears about it, and nobody gets an alarm. The really silent case is a **future that nobody looks at**.
+
+More about this topic: [017 Async and Transactional](../017%20Async%20and%20Transactional/0000notes.md).
 
 ---
 
-### Code Example: Observing Both Thread Pools in Action
+## 10. Tomcat threads and async threads
 
-Here is a complete example demonstrating the interplay between the Tomcat controller thread and the Spring async worker thread:
+A web application with `@Async` has two separate pools:
 
-#### 1. Controller Layer (`UserController.java`)
+![Tomcat threads and async threads](svgs/08-tomcat-threads-and-async-threads.svg)
+
+| | Controller threads (`http-nio-8080-exec-*`) | Async threads (`task-*` / `MyThread-*`) |
+|---|---|---|
+| **Managed by** | the embedded server (Tomcat / Jetty) | Spring `TaskExecutor` / `ThreadPoolExecutor` |
+| **Job** | connections, HTTP requests, filters, `DispatcherServlet`, controllers | slow business logic in the background |
+| **Default size** | `min-spare = 10`, `max = 200` | `core = 8`, `max = 2.14B` (never reached) |
+| **Configured in** | `application.properties` (`server.tomcat.*`) | `@Configuration` (`ThreadPoolTaskExecutor`) or `spring.task.execution.*` |
+
+### Example: see both pools at work
+
+**Controller (`UserController.java`)**
+
 ```java
 package com.example.async.controller;
 
@@ -747,7 +804,8 @@ public class UserController {
 }
 ```
 
-#### 2. Service Layer (`OrderProcessingService.java`)
+**Service (`OrderProcessingService.java`)**
+
 ```java
 package com.example.async.service;
 
@@ -770,9 +828,7 @@ public class OrderProcessingService {
 }
 ```
 
----
-
-### Console Output Under Traffic:
+**Output with several requests**
 
 ```text
 2026-09-05T22:36:10.100  INFO --- [nio-8080-exec-1] c.e.a.c.UserController          : inside Controller (Tomcat Thread): http-nio-8080-exec-1
@@ -785,30 +841,32 @@ public class OrderProcessingService {
 2026-09-05T22:36:12.016  INFO --- [         task-4] c.e.a.s.OrderProcessingService   : inside Service (Spring Async Thread): task-4
 ```
 
----
+### What you can see in the log
 
-### Detailed Architectural Explanation:
+**1. Tomcat threads (`http-nio-8080-exec-X`)**
 
-1. **Tomcat Controller Threads (`http-nio-8080-exec-X`):**
-   - **Lifecycle & Origin:** Created and managed by Tomcat's internal worker thread pool (`org.apache.tomcat.util.threads.ThreadPoolExecutor`).
-   - **Role:** When an HTTP request reaches port `8080`, Tomcat accepts the socket connection, assigns an idle thread (such as `http-nio-8080-exec-1`), runs filter chains, invokes `DispatcherServlet`, and enters the `checkoutOrder()` controller method.
-   - **Non-blocking Behavior:** Because the controller invokes an `@Async` method, the call is intercepted by Spring's CGLIB proxy and submitted to Spring's task queue. The controller returns its HTTP response (`"Order submitted successfully!"`) in just **2 milliseconds**.
-   - **Thread Reuse:** `http-nio-8080-exec-1` is immediately released back to Tomcat's spare thread pool! As shown on line 7 of the log, `http-nio-8080-exec-1` is already picking up a new incoming HTTP request while `task-1` is still running the previous order!
+- They are created and managed by Tomcat's own pool (`org.apache.tomcat.util.threads.ThreadPoolExecutor`).
+- When a request arrives at port `8080`, Tomcat accepts the connection and gives it to a free thread such as `http-nio-8080-exec-1`. This thread runs the filters, the `DispatcherServlet` and the controller method `checkoutOrder()`.
+- The proxy intercepts the `@Async` call and submits it to Spring's pool. The controller returns `"Order submitted successfully!"` after only **2 milliseconds**.
+- **The thread is reused:** in line 7 of the log, `http-nio-8080-exec-1` is already serving a new request, while `task-1` is still working on the first order.
 
-2. **Spring Async Service Threads (`task-X` / `MyThread-X`):**
-   - **Lifecycle & Origin:** Created and managed by Spring's `TaskExecutor` (`ThreadPoolTaskExecutor`), completely outside the Servlet container.
-   - **Role:** An idle thread from Spring's worker pool (e.g. `task-1`) dequeues the task submitted by the proxy and executes `processOrderAsync()` in complete isolation.
-   - **Independence:** Even if `processOrderAsync()` sleeps for 4 seconds, experiences network lag, or takes minutes to process, it has **zero impact** on Tomcat's ability to accept new incoming HTTP connections.
+**2. Async threads (`task-X` / `MyThread-X`)**
 
-3. **Why this dual-pool model protects your production system:**
-   - If `processOrderAsync()` were executed synchronously, the Tomcat thread would remain blocked for 4 seconds. Under a burst of just 200 concurrent users, all 200 Tomcat threads (`server.tomcat.threads.max=200`) would be locked, causing HTTP 504 Gateway Timeouts or `Connection Refused` errors for all subsequent users.
-   - By offloading to `@Async`, the 200 Tomcat threads remain free to handle thousands of requests per second.
+- They are created and managed by Spring's `TaskExecutor`, completely outside of the web server.
+- A free thread takes the task and runs `processOrderAsync()`.
+- The method may take 4 seconds or several minutes: it doesn't occupy a Tomcat thread.
 
----
+**3. Why this protects your application**
 
-### Configuring Tomcat Controller Threads
+- **Without `@Async`:** each request blocks a Tomcat thread for 4 seconds. With 200 users at the same time, all 200 threads (`server.tomcat.threads.max=200`) are blocked. All other users get HTTP 504 (timeout) or `Connection Refused`.
+- **With `@Async`:** the 200 threads are free again after a few milliseconds, and can serve many more requests.
+
+> **But it isn't free of cost.** Both pools share the same CPU, the same memory and the same database connections. `@Async` doesn't make the work smaller. If more work arrives than the background pool can handle, the queue grows.
+
+### Configure the Tomcat threads
 
 In `application.properties`:
+
 ```properties
 # Maximum number of worker threads to handle HTTP connections (default: 200)
 server.tomcat.threads.max=200
@@ -823,13 +881,15 @@ server.tomcat.accept-count=100
 server.tomcat.max-connections=8192
 ```
 
+More about thread numbers: [018 Threads and thread pools](../018%20springboot%20threads%20and%20threadpool/0000notes.md).
+
 ---
 
-## 8. Critical Limitation: The Self-Invocation Trap
+## 11. The self-invocation trap
 
-The most common pitfall with Spring `@Async` is invoking an async method from within the same class.
+The most common mistake: calling an `@Async` method **from the same class**.
 
-![Self Invocation Trap](svgs/06_self_invocation_limitation.svg)
+![Self-invocation trap](svgs/09-self-invocation-trap.svg)
 
 ```java
 @Service
@@ -847,13 +907,20 @@ public class OrderService {
 }
 ```
 
-### Why Does It Fail?
-Spring `@Async` relies on CGLIB dynamic proxies. When an external bean calls `orderService.processOrder()`, it invokes the proxy. However, when `processOrder()` calls `sendConfirmationEmail()`, it uses Java's implicit `this` reference. The call is dispatched internally on the raw object instance, **completely bypassing the Spring AOP proxy**. As a result, no interception occurs, and the method executes synchronously on the caller thread.
+### Why does it fail?
 
-### The 3 Solutions:
+`@Async` works only through the proxy. When another bean calls `orderService.processOrder()`, it calls the proxy. But inside `processOrder()`, the call `sendConfirmationEmail()` means `this.sendConfirmationEmail()`, and `this` is the **real object, not the proxy**. Nobody intercepts the call, so the method runs synchronously on the caller's thread.
 
-#### Solution 1: Dedicated Service Bean (Recommended & Clean Architecture)
-Extract the async logic into its own service class:
+> **Golden rule:** annotations that work through a proxy (`@Async`, `@Transactional`, `@Cacheable`) take effect only if the method is called **from outside, through the proxy**.
+
+### The 3 solutions
+
+![Self-invocation solutions](svgs/10-self-invocation-solutions.svg)
+
+**Solution 1: a separate bean (recommended)**
+
+Move the async method into its own class:
+
 ```java
 @Service
 public class OrderService {
@@ -865,7 +932,8 @@ public class OrderService {
 }
 ```
 
-#### Solution 2: Self-Injection with `@Lazy`
+**Solution 2: inject yourself with `@Lazy`**
+
 ```java
 @Service
 public class OrderService {
@@ -880,7 +948,8 @@ public class OrderService {
 }
 ```
 
-#### Solution 3: ApplicationContext Lookup
+**Solution 3: get the bean from the ApplicationContext**
+
 ```java
 @Service
 public class OrderService implements ApplicationContextAware {
@@ -899,25 +968,99 @@ public class OrderService implements ApplicationContextAware {
 
 ---
 
-## 9. Additional `@Async` Rules & Gotchas
+## 12. More rules and traps
 
-1. **Method Visibility:**
-   - Must be `public`. Private, protected, or package-private methods cannot be proxied by Spring AOP for `@Async`.
-2. **Cannot be `final`:**
-   - Neither the class nor the `@Async` method can be declared `final`, as CGLIB must subclass the target to create the proxy.
-3. **Transaction Context Does Not Propagate:**
-   - Database transactions managed by `@Transactional` rely on `ThreadLocal` storage. Because `@Async` methods execute on a distinct thread, **they do not inherit the caller's transaction context**. They run in their own independent transaction or outside a transaction.
-4. **Exception Handling for `void` Methods:**
-   - Uncaught exceptions thrown inside `@Async void` methods are swallowed silently by default. Always register an `AsyncUncaughtExceptionHandler` via `AsyncConfigurer`.
+**1. Make the method `public`.** A `private` method can't be intercepted by the proxy, so `@Async` has no effect.
+
+> **Correction:** it is often said that the method *must* be `public`. With a CGLIB proxy, `protected` and package-private methods can also work, but it depends on the kind of proxy. `public` always works, so use it.
+
+**2. No `final`.** Neither the class nor the method may be `final`. CGLIB creates a subclass, and a final class or method can't be overridden. (In Kotlin, classes are final by default. The Spring plugin for Kotlin opens them.)
+
+**3. Data of the current thread doesn't travel along.**
+
+![ThreadLocal does not travel](svgs/15-threadlocal-does-not-travel.svg)
+
+- **Transaction:** `@Transactional` stores its data in a `ThreadLocal`. The `@Async` method runs on another thread, so **it is not part of the caller's transaction**. It has its own transaction, or none. Details: [017 Async and Transactional](../017%20Async%20and%20Transactional/0000notes.md).
+- **Logged-in user, log data (MDC), request data:** missing as well. The best way is to pass what you need as a method parameter. If it is needed everywhere, copy it with a `TaskDecorator`:
+
+```java
+executor.setTaskDecorator(task -> {
+    Map<String, String> logData = MDC.getCopyOfContextMap();   // caller's thread
+    return () -> {                                             // worker thread
+        if (logData != null) MDC.setContextMap(logData);
+        try {
+            task.run();
+        } finally {
+            MDC.clear();   // the thread is reused, so clean up!
+        }
+    };
+});
+```
+
+**4. Handle the exceptions of `void` methods.** By default they only appear in the log. Register an `AsyncUncaughtExceptionHandler` through `AsyncConfigurer`.
+
+**5. Tasks are lost if the application stops.** The queue exists only in memory. If the work must not be lost (payments, orders), use a message broker such as Kafka or RabbitMQ, or save the task in the database.
+
+**6. `@Async` on a class** applies to all methods that are called from outside.
 
 ---
 
-## 10. `@Async` vs Other Asynchronous Options
+## 13. `@Async` compared with other options
 
-| Feature | Spring `@Async` | `CompletableFuture.supplyAsync()` | Spring `@Scheduled` |
+| | Spring `@Async` | `CompletableFuture.supplyAsync()` | Spring `@Scheduled` |
 |---|---|---|---|
-| **Invocation** | Declarative via method call | Programmatic in code | Cron expression or fixed delay/rate |
-| **Thread Management** | Managed Spring `TaskExecutor` | Common `ForkJoinPool` or custom executor | Single-thread task scheduler (default) |
-| **Return Types** | `void`, `Future`, `CompletableFuture` | `CompletableFuture<T>` | `void` only |
-| **Spring Integration** | Native Spring bean proxy integration | Standard Java standard library | Native Spring scheduled task manager |
-| **Best For** | Service-level business methods | Ad-hoc functional task compositions | Recurring background jobs |
+| **How is it started?** | by a method call, with an annotation | directly in the code | by time: cron expression, fixed delay or rate |
+| **Threads** | Spring's `TaskExecutor` | the common `ForkJoinPool`, or your own executor | one scheduler thread by default |
+| **Return types** | `void`, `Future`, `CompletableFuture` | `CompletableFuture<T>` | `void` only |
+| **Part of** | Spring (proxy) | Java itself, no proxy needed | Spring |
+| **Best for** | methods of a service | small tasks that you combine in the code | jobs that run regularly |
+
+---
+
+## 14. Key points
+
+- `@Async` + `@EnableAsync`: the method runs on another thread, and the caller doesn't wait.
+- It works only through the proxy: call it from another class, `public`, not `final`.
+- A pool grows in this order: core threads, queue, extra threads, rejection.
+- The default pool of Spring Boot has 8 threads and an endless queue, so it never grows. Limit the queue in production.
+- A Java `ThreadPoolExecutor` bean is **not** used automatically. A Spring `ThreadPoolTaskExecutor` bean is.
+- With several executors, always write the name: `@Async("reportExecutor")`.
+- `CallerRunsPolicy` loses no task and slows down the caller.
+- `void` for fire and forget, `CompletableFuture` if you need the result or the error.
+- Transactions, the logged-in user and log data don't travel to the new thread.
+- **Look at the thread names in the log.** They show immediately which pool is used.
+
+## 15. Interview questions
+
+1. **What does `@Async` do?**
+   It runs the method on a thread of a `TaskExecutor`. The caller continues immediately.
+2. **What do you need to make it work?**
+   `@EnableAsync`, a Spring bean, and a call from outside through the proxy.
+3. **How does it work internally?**
+   A proxy intercepts the call. The `AsyncExecutionInterceptor` packs it into a task and submits it to the executor.
+4. **Which thread pool is used by default?**
+   In Spring Boot, a `ThreadPoolTaskExecutor` with 8 core threads and an endless queue. In plain Spring, a `SimpleAsyncTaskExecutor`.
+5. **Why is Boot's default pool not good for production?**
+   The queue never fills up, so there are never more than 8 threads. Tasks wait for a long time and use up memory.
+6. **In which order does a thread pool grow?**
+   Core threads, then the queue, then threads up to the maximum, then rejection.
+7. **core = 2, queue = 3, max = 4, and 8 long tasks arrive. What happens?**
+   Tasks 1 and 2 run, 3 to 5 wait, 6 and 7 get extra threads, 8 is rejected.
+8. **You defined a `ThreadPoolExecutor` bean, but the log shows `SimpleAsyncTaskExecutor-1`. Why?**
+   Spring searches for the type `TaskExecutor` or the name `taskExecutor`. A Java pool with another name matches neither.
+9. **Why does `@Async` not work when called from the same class?**
+   The call goes to `this`, not to the proxy.
+10. **What does `CallerRunsPolicy` do?**
+    The caller's thread runs the rejected task itself. Nothing is lost, and the caller slows down.
+11. **Which return types are possible?**
+    `void`, `Future` and `CompletableFuture`.
+12. **What happens with exceptions?**
+    `void`: they go to the `AsyncUncaughtExceptionHandler`. Future: they are stored in the future.
+13. **Is the caller's transaction used in the `@Async` method?**
+    No. Transactions belong to a thread.
+14. **What is the difference between a Tomcat thread and an async thread?**
+    Tomcat threads handle HTTP requests (max 200 by default). Async threads belong to Spring's pool and do the background work.
+15. **How would you separate emails and reports?**
+    With two executors: many threads for emails (IO), few for reports (CPU), and the name in `@Async("...")`.
+16. **When is `@Async` not enough?**
+    When tasks must survive a restart. Then use a message broker or store them in the database.
